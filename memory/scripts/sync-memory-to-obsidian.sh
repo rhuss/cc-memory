@@ -1,0 +1,811 @@
+#!/usr/bin/env bash
+# =============================================================================
+# sync-memory-to-obsidian.sh - Sync Claude Code memory files to Obsidian vault
+# =============================================================================
+#
+# Setup: Add to ~/.claude/settings.json under hooks.SessionEnd:
+#   {
+#     "hooks": {
+#       "SessionEnd": [
+#         {
+#           "hooks": [
+#             {
+#               "type": "command",
+#               "command": "~/.claude/hooks/sync-memory-to-obsidian.sh"
+#             }
+#           ]
+#         }
+#       ]
+#     }
+#   }
+#
+# Environment:
+#   OBSIDIAN_VAULT - Path to Obsidian vault (default: ~/Obsidian/ro14nd/)
+#
+# =============================================================================
+
+set -euo pipefail
+
+# --- Configuration ---
+CC_MEMORY_DIR="$HOME/.claude/projects"
+OBSIDIAN_VAULT="${OBSIDIAN_VAULT:-$HOME/Obsidian/ro14nd}"
+OUTPUT_DIR="$OBSIDIAN_VAULT/Claude-Memory"
+LAST_SYNC_FILE="$OUTPUT_DIR/.last-sync"
+LOCK_DIR="$OUTPUT_DIR/.sync-lock"
+LOCK_TIMEOUT=60
+
+# Wikilink scan directories (relative to vault)
+WIKILINK_DIRS=("04-Zettelkasten/permanent" "01-Projects")
+
+# --- Functions ---
+
+acquire_lock() {
+  # Check for stale lock
+  if [[ -d "$LOCK_DIR" ]]; then
+    local lock_age
+    # macOS stat format
+    if stat -f %m "$LOCK_DIR" &>/dev/null; then
+      lock_age=$(( $(date +%s) - $(stat -f %m "$LOCK_DIR") ))
+    else
+      # Linux stat format
+      lock_age=$(( $(date +%s) - $(stat -c %Y "$LOCK_DIR") ))
+    fi
+
+    if [[ $lock_age -gt $LOCK_TIMEOUT ]]; then
+      rmdir "$LOCK_DIR" 2>/dev/null || true
+    else
+      # Lock is held and not stale, skip
+      return 1
+    fi
+  fi
+
+  # Atomic lock acquisition via mkdir
+  if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    return 1
+  fi
+  return 0
+}
+
+release_lock() {
+  rmdir "$LOCK_DIR" 2>/dev/null || true
+}
+
+find_changed_files() {
+  # Build find command for all memory directories
+  # Pattern: ~/.claude/projects/*/memory/*.md
+  if [[ ! -d "$CC_MEMORY_DIR" ]]; then
+    return
+  fi
+
+  # Collect all memory directories
+  local mem_dirs=()
+  while IFS= read -r d; do
+    mem_dirs+=("$d")
+  done < <(find "$CC_MEMORY_DIR" -maxdepth 2 -type d -name "memory" 2>/dev/null)
+
+  if [[ ${#mem_dirs[@]} -eq 0 ]]; then
+    return
+  fi
+
+  for mem_dir in "${mem_dirs[@]}"; do
+    if [[ -f "$LAST_SYNC_FILE" ]]; then
+      # Incremental: only files newer than last sync
+      find "$mem_dir" -maxdepth 1 -name "*.md" -newer "$LAST_SYNC_FILE" -type f 2>/dev/null
+    else
+      # First run: all files
+      find "$mem_dir" -maxdepth 1 -name "*.md" -type f 2>/dev/null
+    fi
+  done | grep -v '/MEMORY\.md$' || true
+}
+
+extract_project_name() {
+  # Input: CC project directory name like "-Users-rhuss-Work-projects-kagenti"
+  # Output: last meaningful path segment (e.g., "kagenti", "cc-blog")
+  local dir_name="$1"
+
+  # The CC path encoding replaces / with -
+  # Decode: replace leading dash, then split on single dashes that represent /
+  # Strategy: the directory name represents a path like /Users/rhuss/Work/projects/kagenti
+  # We need to reconstruct the path and take basename
+
+  # Remove leading dash
+  dir_name="${dir_name#-}"
+
+  # Known path prefixes to strip (common home directory patterns)
+  # The path segments are separated by dashes, but project names can also contain dashes
+  # Use a heuristic: split on known path components
+  local decoded_path
+  decoded_path=$(echo "$dir_name" | sed \
+    -e 's/^Users-[^-]*-//' \
+    -e 's/^home-[^-]*-//' \
+    -e 's/^private-//' \
+  )
+
+  # Now we have something like "Work-projects-kagenti" or "Development-context-engineering-cc-blog"
+  # Known intermediate path components to strip
+  local -a common_segments=("Work" "Development" "projects" "priv" "src" "code" "repos" "context" "engineering" "ai" "personal" "open-source" "opensource" "tmp" "temp")
+
+  # Split remaining path and find the last meaningful segment(s)
+  # Walk from the end, collecting segments until we hit a common directory name
+  local IFS='-'
+  local -a parts
+  read -ra parts <<< "$decoded_path"
+
+  # Find where project name starts (from the end, skip common segments)
+  local start_idx=${#parts[@]}
+  local i
+  for ((i=${#parts[@]}-1; i>=0; i--)); do
+    local segment="${parts[$i]}"
+    local is_common=false
+    for common in "${common_segments[@]}"; do
+      if [[ "$segment" == "$common" ]]; then
+        is_common=true
+        break
+      fi
+    done
+    if $is_common; then
+      break
+    fi
+    start_idx=$i
+  done
+
+  # Join remaining segments with hyphens
+  local project_name=""
+  for ((i=start_idx; i<${#parts[@]}; i++)); do
+    if [[ -n "$project_name" ]]; then
+      project_name="$project_name-${parts[$i]}"
+    else
+      project_name="${parts[$i]}"
+    fi
+  done
+
+  # Fallback: if nothing extracted, use last segment
+  if [[ -z "$project_name" ]]; then
+    project_name="${parts[-1]}"
+  fi
+
+  echo "$project_name"
+}
+
+is_valid_transition() {
+  local from="$1"
+  local to="$2"
+  case "$from" in
+    active)
+      [[ "$to" == "questioned" ]] && return 0
+      ;;
+    questioned)
+      [[ "$to" == "active" || "$to" == "revised" || "$to" == "retired" ]] && return 0
+      ;;
+    retired)
+      [[ "$to" == "active" ]] && return 0
+      ;;
+    revised)
+      return 1
+      ;;
+  esac
+  return 1
+}
+
+parse_frontmatter_field() {
+  local file="$1"
+  local field="$2"
+  local in_fm=false
+  while IFS= read -r line; do
+    if [[ "$line" == "---" ]]; then
+      if $in_fm; then
+        break
+      else
+        in_fm=true
+        continue
+      fi
+    fi
+    if $in_fm; then
+      case "$line" in
+        "$field":*)
+          local value="${line#"$field":}"
+          value="${value## }"
+          echo "$value"
+          return 0
+          ;;
+      esac
+    fi
+  done < "$file"
+  return 1
+}
+
+sanitize_filename() {
+  local name="$1"
+  # Replace underscores with hyphens
+  name="${name//_/-}"
+  # Strip non-alphanumeric characters except hyphens and dots
+  name=$(echo "$name" | sed 's/[^a-zA-Z0-9._-]//g')
+  echo "$name"
+}
+
+transform_frontmatter() {
+  # Input: CC memory file path, project name
+  # Output: Obsidian-compatible frontmatter to stdout
+  local file="$1"
+  local project="$2"
+  local today
+  today=$(date +%Y-%m-%d)
+
+  # Parse CC frontmatter fields
+  local name="" description="" type="" in_frontmatter=false
+  local status="" last_validated="" superseded_by="" questioned_reason=""
+
+  while IFS= read -r line; do
+    if [[ "$line" == "---" ]]; then
+      if $in_frontmatter; then
+        break
+      else
+        in_frontmatter=true
+        continue
+      fi
+    fi
+
+    if $in_frontmatter; then
+      case "$line" in
+        name:*)
+          name="${line#name:}"
+          name="${name## }"
+          ;;
+        description:*)
+          description="${line#description:}"
+          description="${description## }"
+          ;;
+        type:*)
+          type="${line#type:}"
+          type="${type## }"
+          ;;
+        status:*)
+          status="${line#status:}"
+          status="${status## }"
+          ;;
+        last-validated:*)
+          last_validated="${line#last-validated:}"
+          last_validated="${last_validated## }"
+          ;;
+        superseded-by:*)
+          superseded_by="${line#superseded-by:}"
+          superseded_by="${superseded_by## }"
+          ;;
+        questioned-reason:*)
+          questioned_reason="${line#questioned-reason:}"
+          questioned_reason="${questioned_reason## }"
+          ;;
+      esac
+    fi
+  done < "$file"
+
+  # Default type if missing
+  if [[ -z "$type" ]]; then
+    type="unknown"
+  fi
+
+  # Default status to active if absent
+  if [[ -z "$status" ]]; then
+    status="active"
+  fi
+
+  # Output Obsidian frontmatter
+  echo "---"
+  echo "tags:"
+  echo "  - claude-memory"
+  echo "  - $project"
+  echo "project: $project"
+  echo "memory-type: $type"
+  echo "source: claude-code"
+  echo "synced: $today"
+  echo "status: $status"
+  if [[ -n "$name" ]]; then
+    echo "name: $name"
+  fi
+  if [[ -n "$description" ]]; then
+    echo "description: $description"
+  fi
+  if [[ -n "$last_validated" ]]; then
+    echo "last-validated: $last_validated"
+  fi
+  if [[ -n "$superseded_by" ]]; then
+    echo "superseded-by: \"[[$superseded_by]]\""
+  fi
+  if [[ -n "$questioned_reason" ]]; then
+    echo "questioned-reason: $questioned_reason"
+  fi
+  echo "---"
+}
+
+get_body() {
+  # Extract body content (everything after the second ---)
+  # If no frontmatter delimiters exist, output the entire file
+  local file="$1"
+  local in_frontmatter=false past_frontmatter=false
+  local -a buffer=()
+
+  while IFS= read -r line; do
+    if [[ "$line" == "---" ]]; then
+      if $in_frontmatter; then
+        past_frontmatter=true
+        continue
+      else
+        in_frontmatter=true
+        continue
+      fi
+    fi
+
+    if $past_frontmatter; then
+      echo "$line"
+    else
+      buffer+=("$line")
+    fi
+  done < "$file"
+
+  # If no frontmatter was found, output the buffered content (entire file)
+  if ! $past_frontmatter && ! $in_frontmatter; then
+    for line in "${buffer[@]}"; do
+      echo "$line"
+    done
+  fi
+}
+
+inject_wikilinks() {
+  # Input: body text via stdin or $1
+  # Output: body with wikilinks injected + ## Related section
+  local body="$1"
+
+  # Collect vault filenames for matching
+  local -a vault_names=()
+  for scan_dir in "${WIKILINK_DIRS[@]}"; do
+    local full_dir="$OBSIDIAN_VAULT/$scan_dir"
+    if [[ -d "$full_dir" ]]; then
+      while IFS= read -r f; do
+        local fname
+        fname=$(basename "$f" .md)
+        vault_names+=("$fname")
+      done < <(find "$full_dir" -maxdepth 1 -name "*.md" -type f 2>/dev/null)
+    fi
+  done
+
+  if [[ ${#vault_names[@]} -eq 0 ]]; then
+    echo "$body"
+    return
+  fi
+
+  # Find matches and replace first occurrence in body
+  local -a matched=()
+  local processed_body="$body"
+
+  for name in "${vault_names[@]}"; do
+    # Case-sensitive exact substring match (FR-019)
+    if echo "$processed_body" | grep -qF "$name"; then
+      # Replace only the first occurrence with [[name]]
+      # Use awk to replace only first match
+      processed_body=$(echo "$processed_body" | awk -v search="$name" -v replace="[[$name]]" '{
+        if (!done && index($0, search) > 0) {
+          pos = index($0, search)
+          $0 = substr($0, 1, pos-1) replace substr($0, pos+length(search))
+          done = 1
+        }
+        print
+      }')
+      matched+=("$name")
+    fi
+  done
+
+  echo "$processed_body"
+
+  # Append Related section if any matches found
+  if [[ ${#matched[@]} -gt 0 ]]; then
+    echo ""
+    echo "## Related"
+    echo ""
+    for m in "${matched[@]}"; do
+      echo "- [[$m]]"
+    done
+  fi
+}
+
+sync_file() {
+  local file="$1"
+
+  # Extract project directory name from path
+  # Path format: ~/.claude/projects/<project-dir>/memory/<file>.md
+  local project_dir
+  project_dir=$(basename "$(dirname "$(dirname "$file")")")
+  local project_name
+  project_name=$(extract_project_name "$project_dir")
+
+  # Sanitize output filename
+  local basename_file
+  basename_file=$(basename "$file")
+  local output_name
+  output_name=$(sanitize_filename "$basename_file")
+
+  # Create project output directory
+  local output_dir="$OUTPUT_DIR/$project_name"
+  mkdir -p "$output_dir"
+
+  local output_file="$output_dir/$output_name"
+
+  # Check for broken superseded-by references
+  local file_status
+  file_status=$(parse_frontmatter_field "$file" "status" 2>/dev/null || true)
+  if [[ "$file_status" == "revised" ]]; then
+    local superseded_ref
+    superseded_ref=$(parse_frontmatter_field "$file" "superseded-by" 2>/dev/null || true)
+    if [[ -n "$superseded_ref" ]]; then
+      local mem_dir
+      mem_dir=$(dirname "$file")
+      if [[ ! -f "$mem_dir/$superseded_ref" ]]; then
+        echo "WARNING: broken superseded-by reference in $(basename "$file"): $superseded_ref not found" >&2
+      fi
+    fi
+  fi
+
+  # Transform frontmatter
+  local frontmatter
+  frontmatter=$(transform_frontmatter "$file" "$project_name")
+
+  # Get body content
+  local body
+  body=$(get_body "$file")
+
+  # Inject wikilinks into body
+  local processed_body
+  processed_body=$(inject_wikilinks "$body")
+
+  # Write output file
+  {
+    echo "$frontmatter"
+    echo "$processed_body"
+  } > "$output_file"
+
+  return 0
+}
+
+generate_moc() {
+  local moc_file="$OUTPUT_DIR/MOC-Claude-Memory.md"
+  local today
+  today=$(date +%Y-%m-%d)
+
+  # Collect all project directories
+  local -a projects=()
+  local _moc_proj_dir _moc_proj_name
+  while IFS= read -r _moc_proj_dir; do
+    _moc_proj_name=$(basename "$_moc_proj_dir")
+    projects+=("$_moc_proj_name")
+  done < <(find "$OUTPUT_DIR" -mindepth 1 -maxdepth 1 -type d ! -name '.*' 2>/dev/null | sort)
+
+  # Write MOC header
+  {
+    echo "---"
+    echo "tags:"
+    echo "  - MOC"
+    echo "  - claude-memory"
+    echo "synced: $today"
+    echo "---"
+    echo ""
+    echo "# Claude Memory Index"
+    echo ""
+    echo "Map of Content for all synced Claude Code memories."
+    echo ""
+
+    if [[ ${#projects[@]} -eq 0 ]]; then
+      echo "No project memories synced yet."
+    else
+      for project in "${projects[@]}"; do
+        # Skip the insights directory (handled separately below)
+        [[ "$project" == "insights" ]] && continue
+
+        echo "## $project"
+        echo ""
+
+        # List all markdown files in the project directory
+        while IFS= read -r note_file; do
+          local note_name
+          note_name=$(basename "$note_file" .md)
+
+          # Read name, description, type, and status from frontmatter
+          local name="" description="" mem_type="" note_status="" q_reason=""
+          local in_fm=false
+          while IFS= read -r line; do
+            if [[ "$line" == "---" ]]; then
+              if $in_fm; then
+                break
+              else
+                in_fm=true
+                continue
+              fi
+            fi
+            if $in_fm; then
+              case "$line" in
+                name:*) name="${line#name:}"; name="${name## }" ;;
+                description:*) description="${line#description:}"; description="${description## }" ;;
+                memory-type:*) mem_type="${line#memory-type:}"; mem_type="${mem_type## }" ;;
+                status:*) note_status="${line#status:}"; note_status="${note_status## }" ;;
+                questioned-reason:*) q_reason="${line#questioned-reason:}"; q_reason="${q_reason## }" ;;
+              esac
+            fi
+          done < "$note_file"
+
+          # Format entry with type badge and status indicator
+          local badge=""
+          if [[ -n "$mem_type" && "$mem_type" != "unknown" ]]; then
+            badge="\`[$mem_type]\` "
+          fi
+          local status_tag=""
+          if [[ "$note_status" == "questioned" ]]; then
+            if [[ -n "$q_reason" ]]; then
+              status_tag=" \`[questioned: $q_reason]\`"
+            else
+              status_tag=" \`[questioned]\`"
+            fi
+          elif [[ "$note_status" == "retired" ]]; then
+            status_tag=" \`[retired]\`"
+          elif [[ "$note_status" == "revised" ]]; then
+            status_tag=" \`[revised]\`"
+          fi
+          if [[ -n "$description" ]]; then
+            echo "- ${badge}[[$note_name]] - $description${status_tag}"
+          else
+            echo "- ${badge}[[$note_name]]${status_tag}"
+          fi
+        done < <(find "$OUTPUT_DIR/$project" -maxdepth 1 -name "*.md" -type f 2>/dev/null | sort)
+
+        echo ""
+      done
+    fi
+
+    # Insights section: list insight notes from Claude-Memory/insights/
+    local insights_dir="$OUTPUT_DIR/insights"
+    if [[ -d "$insights_dir" ]]; then
+      local -a insight_files=()
+      while IFS= read -r f; do
+        insight_files+=("$f")
+      done < <(find "$insights_dir" -maxdepth 1 -name "*.md" -type f 2>/dev/null | sort)
+
+      if [[ ${#insight_files[@]} -gt 0 ]]; then
+        local -a insight_entries=()
+        for insight_file in "${insight_files[@]}"; do
+          [[ ! -r "$insight_file" ]] && continue
+
+          local insight_note_name
+          insight_note_name=$(basename "$insight_file" .md)
+          local i_description="" i_source_projects="" i_status="" in_i_fm=false in_sp=false
+          while IFS= read -r line; do
+            if [[ "$line" == "---" ]]; then
+              if $in_i_fm; then break; else in_i_fm=true; continue; fi
+            fi
+            if $in_i_fm; then
+              case "$line" in
+                description:*) i_description="${line#description:}"; i_description="${i_description## }"; in_sp=false ;;
+                status:*) i_status="${line#status:}"; i_status="${i_status## }"; in_sp=false ;;
+                source-projects:*) in_sp=true ;;
+                *[![:space:]]*)
+                  if [[ "$line" == *:* ]]; then
+                    in_sp=false
+                  elif $in_sp; then
+                    local trimmed="${line#"${line%%[![:space:]]*}"}"
+                    if [[ "$trimmed" == "- "* ]]; then
+                      local sp_val="${trimmed#- }"
+                      if [[ -n "$i_source_projects" ]]; then
+                        i_source_projects="$i_source_projects, $sp_val"
+                      else
+                        i_source_projects="$sp_val"
+                      fi
+                    fi
+                  fi
+                  ;;
+              esac
+            fi
+          done < "$insight_file"
+
+          [[ "$i_status" == "retired" || "$i_status" == "revised" ]] && continue
+
+          local entry=""
+          if [[ -n "$i_description" && -n "$i_source_projects" ]]; then
+            entry="- [[$insight_note_name]] - $i_description (projects: $i_source_projects)"
+          elif [[ -n "$i_description" ]]; then
+            entry="- [[$insight_note_name]] - $i_description"
+          else
+            entry="- [[$insight_note_name]]"
+          fi
+          insight_entries+=("$entry")
+        done
+
+        if [[ ${#insight_entries[@]} -gt 0 ]]; then
+          echo "## Insights"
+          echo ""
+          for entry in "${insight_entries[@]}"; do
+            echo "$entry"
+          done
+          echo ""
+        fi
+      fi
+    fi
+  } > "$moc_file"
+}
+
+flag_memory_questioned() {
+  local file="$1"
+  local reason="$2"
+  local tmp
+  tmp=$(mktemp "${file}.XXXXXX") || return 1
+  awk -v reason="$reason" '
+    BEGIN { in_fm=0; fm_count=0; status_set=0; reason_set=0 }
+    /^---$/ {
+      fm_count++
+      if (fm_count == 1) { in_fm=1; print; next }
+      if (fm_count == 2) {
+        in_fm=0
+        if (!status_set) { print "status: questioned" }
+        if (!reason_set) { print "questioned-reason: " reason }
+        print; next
+      }
+    }
+    in_fm && /^status:/ { print "status: questioned"; status_set=1; next }
+    in_fm && /^questioned-reason:/ { print "questioned-reason: " reason; reason_set=1; next }
+    { print }
+  ' "$file" > "$tmp" && mv "$tmp" "$file" || { rm -f "$tmp"; return 1; }
+}
+
+check_staleness() {
+  local age_flagged=0
+
+  # Pre-compute threshold date as string (90 days ago in YYYY-MM-DD)
+  local threshold_date
+  if date -j -v-90d "+%Y-%m-%d" &>/dev/null; then
+    threshold_date=$(date -j -v-90d "+%Y-%m-%d")
+  else
+    threshold_date=$(date -d "90 days ago" "+%Y-%m-%d" 2>/dev/null || echo "1970-01-01")
+  fi
+
+  while IFS= read -r mem_dir; do
+    while IFS= read -r file; do
+      local status="" validated="" in_fm=false
+      while IFS= read -r line; do
+        if [[ "$line" == "---" ]]; then
+          if $in_fm; then break; else in_fm=true; continue; fi
+        fi
+        if $in_fm; then
+          case "$line" in
+            status:*) status="${line#status:}"; status="${status## }" ;;
+            last-validated:*) validated="${line#last-validated:}"; validated="${validated## }" ;;
+          esac
+        fi
+      done < "$file"
+
+      [[ "$status" == "retired" || "$status" == "revised" ]] && continue
+
+      local should_flag=false
+      if [[ -z "$validated" ]]; then
+        should_flag=true
+      elif [[ "$validated" < "$threshold_date" ]]; then
+        should_flag=true
+      fi
+
+      if $should_flag; then
+        local current_status="${status:-active}"
+        if is_valid_transition "$current_status" "questioned"; then
+          flag_memory_questioned "$file" "age"
+          age_flagged=$((age_flagged + 1))
+        fi
+      fi
+    done < <(find "$mem_dir" -maxdepth 1 -name "*.md" -type f ! -name "MEMORY.md" 2>/dev/null)
+  done < <(find "$CC_MEMORY_DIR" -maxdepth 2 -type d -name "memory" 2>/dev/null)
+
+  echo "$age_flagged"
+}
+
+check_project_activity() {
+  local inactive_flagged=0
+  local now
+  now=$(date +%s)
+  local threshold=$((60 * 86400))
+
+  while IFS= read -r mem_dir; do
+    local newest_mtime=0
+    while IFS= read -r file; do
+      local mtime
+      if stat -f %m "$file" &>/dev/null; then
+        mtime=$(stat -f %m "$file")
+      else
+        mtime=$(stat -c %Y "$file" 2>/dev/null || echo "0")
+      fi
+      [[ $mtime -gt $newest_mtime ]] && newest_mtime=$mtime
+    done < <(find "$mem_dir" -maxdepth 1 -name "*.md" -type f ! -name "MEMORY.md" 2>/dev/null)
+
+    [[ $newest_mtime -eq 0 ]] && continue
+
+    local age=$((now - newest_mtime))
+    if [[ $age -gt $threshold ]]; then
+      while IFS= read -r file; do
+        local status="" in_fm=false
+        while IFS= read -r line; do
+          if [[ "$line" == "---" ]]; then
+            if $in_fm; then break; else in_fm=true; continue; fi
+          fi
+          if $in_fm; then
+            case "$line" in status:*) status="${line#status:}"; status="${status## }" ;; esac
+          fi
+        done < "$file"
+
+        [[ "$status" == "retired" || "$status" == "revised" || "$status" == "questioned" ]] && continue
+
+        local current_status="${status:-active}"
+        if is_valid_transition "$current_status" "questioned"; then
+          flag_memory_questioned "$file" "project-inactive"
+          inactive_flagged=$((inactive_flagged + 1))
+        fi
+      done < <(find "$mem_dir" -maxdepth 1 -name "*.md" -type f ! -name "MEMORY.md" 2>/dev/null)
+    fi
+  done < <(find "$CC_MEMORY_DIR" -maxdepth 2 -type d -name "memory" 2>/dev/null)
+
+  echo "$inactive_flagged"
+}
+
+# --- Main ---
+
+main() {
+  # Validate vault exists
+  if [[ ! -d "$OBSIDIAN_VAULT" ]]; then
+    echo "ERROR: Obsidian vault not found at $OBSIDIAN_VAULT" >&2
+    return 1
+  fi
+
+  # Ensure output directory exists
+  mkdir -p "$OUTPUT_DIR"
+
+  # Acquire lock
+  acquire_lock || return 0
+
+  # Ensure lock is released on any exit (error, signal, or normal)
+  trap release_lock EXIT
+
+  # Run staleness detection before sync so flagged files are synced in one pass
+  local age_count inactive_count
+  age_count=$(check_staleness)
+  inactive_count=$(check_project_activity)
+
+  local total_flagged=$((age_count + inactive_count))
+  if [[ $total_flagged -gt 0 ]]; then
+    echo "$total_flagged memories flagged as questioned ($age_count age, $inactive_count project-inactive)"
+  fi
+
+  # Find changed files (includes any staleness-modified files)
+  local changed_files
+  changed_files=$(find_changed_files)
+
+  if [[ -z "$changed_files" ]]; then
+    trap - EXIT
+    release_lock
+    return 0
+  fi
+
+  # Sync each changed file
+  local synced=0
+  while IFS= read -r file; do
+    if sync_file "$file"; then
+      synced=$((synced + 1))
+    fi
+  done <<< "$changed_files"
+
+  # Generate MOC if any files were synced
+  if [[ $synced -gt 0 ]]; then
+    generate_moc
+  fi
+
+  # Update last-sync timestamp
+  touch "$LAST_SYNC_FILE"
+
+  # Release lock and clear trap
+  trap - EXIT
+  release_lock
+}
+
+# Only run main when executed directly (not sourced for testing)
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  main "$@"
+fi

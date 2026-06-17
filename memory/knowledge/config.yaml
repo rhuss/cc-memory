@@ -1,0 +1,18 @@
+# cc-memory plugin configuration
+# Environment variables override these defaults
+
+# Obsidian vault path (override: OBSIDIAN_VAULT)
+vault_path: ~/Obsidian/ro14nd
+
+# Output directory within vault (override: MEMORY_OUTPUT_DIR)
+output_dir: Claude-Memory
+
+# Directories to scan for wikilink injection (relative to vault)
+wikilink_scan_dirs:
+  - 04-Zettelkasten/permanent
+  - 01-Projects
+
+# Staleness thresholds
+staleness:
+  validation_threshold_days: 90
+  project_inactivity_days: 60

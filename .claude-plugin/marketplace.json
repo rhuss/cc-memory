@@ -1,0 +1,22 @@
+{
+  "name": "memory-plugin-development",
+  "owner": {
+    "name": "Roland Huss",
+    "email": "rhuss@redhat.com"
+  },
+  "metadata": {
+    "description": "Local development marketplace for the cc-memory plugin. Memory knowledge layer for Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "memory",
+      "version": "0.1.0",
+      "description": "Memory knowledge layer for Claude Code: sync, lint, insights, and lifecycle management",
+      "author": {
+        "name": "Roland Huss",
+        "email": "rhuss@redhat.com"
+      },
+      "source": "./memory"
+    }
+  ]
+}

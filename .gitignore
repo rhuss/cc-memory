@@ -1,0 +1,9 @@
+.claude/settings.local.json
+**/.claude/
+**/.specify/**
+!**/.specify/memory/
+!**/.specify/memory/constitution.md
+.DS_Store
+*.swp
+*.swo
+*~

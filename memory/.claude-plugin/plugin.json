@@ -1,0 +1,10 @@
+{
+  "name": "memory",
+  "version": "0.1.0",
+  "description": "Memory knowledge layer for Claude Code: sync, lint, insights, and lifecycle management",
+  "author": {
+    "name": "Roland Huss",
+    "email": "rhuss@redhat.com"
+  },
+  "license": "MIT"
+}
