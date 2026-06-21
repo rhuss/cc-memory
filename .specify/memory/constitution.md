@@ -1,50 +1,78 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report:
+- Version change: 0.0.0 → 1.0.0 (initial ratification, all principles new)
+- Added principles: Spec-First, Lifecycle Governance, Non-Destructive Operations, Documentation Currency
+- Added sections: Quality Standards, Development Workflow
+- Templates requiring updates: ⚠ none checked (initial constitution)
+- Follow-up TODOs: none
+-->
+
+# cc-memory Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Spec-First Development
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+Every feature MUST begin with a specification before implementation starts.
+The spec defines acceptance scenarios with Given/When/Then format.
+Implementation follows the spec; deviations trigger spec evolution
+(`/speckit-spex-evolve`), not silent drift.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### II. Lifecycle Governance
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+Every memory and concept carries a `status` field governed by a finite
+state machine: `active → questioned → revised | retired`. Transitions
+MUST follow valid paths. No memory is deleted; superseded memories are
+marked `revised` with a `superseded-by` reference. Concepts below the
+viability threshold (2 sources from 2 projects) are flagged, not removed.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### III. Non-Destructive Operations
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+All corpus operations (distill, lint, sync) MUST preserve data integrity.
+Duplicates are merged, not deleted. Contradictions require user input;
+auto-resolution is prohibited. Verbose entries are compressed while
+preserving essential meaning. File modifications to memories outside the
+current project scope MUST use shell commands (`sed`/`awk`), not
+Write/Edit tools.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### IV. Documentation Currency
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+Documentation MUST be updated for every feature. The README, command
+reference, and usage examples MUST reflect the current state of the
+plugin after each change. New commands require a usage example in the
+README showing both basic invocation and common options. Changed behavior
+MUST update existing examples, not leave stale documentation for users
+to discover.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+## Quality Standards
+
+- Skills MUST define allowed-tools in frontmatter
+- Shell scripts MUST use `set -euo pipefail`
+- Config values MUST be overridable via environment variables
+- Sync operations MUST be idempotent and use atomic locking
+- Frontmatter modifications MUST preserve existing fields not being changed
+
+## Development Workflow
+
+- Smoke tests validate acceptance scenarios interactively before merge
+- The sync script runs as a SessionEnd hook; changes MUST NOT break
+  non-interactive execution
+- Plugin reinstall (`make reinstall`) MUST be idempotent
+- Bug fixes found during smoke testing are fixed inline and committed
+  with the feature
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This constitution governs all development on the cc-memory plugin.
+Amendments require updating this file, bumping the version, and verifying
+consistency with dependent templates via the propagation checklist.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+Amendment procedure:
+1. Propose the change via `/speckit-constitution`
+2. Review the Sync Impact Report
+3. Commit with message referencing the version bump
+
+Versioning follows semver: MAJOR for principle removals or redefinitions,
+MINOR for new principles or material expansions, PATCH for clarifications.
+
+**Version**: 1.0.0 | **Ratified**: 2026-06-20 | **Last Amended**: 2026-06-20
