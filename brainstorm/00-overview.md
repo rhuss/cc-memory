@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-06-17
+Last updated: 2026-06-20
 
 ## Sessions
 
@@ -10,10 +10,14 @@ Last updated: 2026-06-17
 | 13 | 2026-06-17 | distillation-and-concepts | active | - | - |
 | 14 | 2026-06-17 | semantic-memory-layer | parked | - | - |
 | 15 | 2026-06-19 | snapshot-memory-detection | active | - | - |
+| 16 | 2026-06-20 | knowledge-surfacing | active | - | - |
 
 ## Open Threads
 
 - Detect and handle snapshot memories during distillation (from #15)
+- Autonomous consolidation at SessionEnd vs interactive distill split (from #16)
+- Knowledge section format and project-relevance filtering (from #16)
+- Belief confidence threshold for Knowledge section surfacing (from #16)
 
 - Concept file frontmatter schema design (from #13)
 - How to track concept evolution across distillation runs (from #13)
