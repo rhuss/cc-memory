@@ -1,0 +1,335 @@
+---
+name: memory:distill
+version: 0.2.0
+description: |
+  Distill the memory corpus: consolidate duplicates, resolve contradictions,
+  compress verbose entries, and form cross-project concepts from structural
+  patterns. Two-phase execution: consolidation then concept formation.
+allowed-tools:
+  - Bash
+  - Read
+  - Write
+  - Edit
+  - Glob
+  - Grep
+---
+
+# Memory Distill
+
+Two-phase distillation of the Claude Code memory corpus. Phase 1 consolidates (dedup, merge, compress, resolve contradictions). Phase 2 forms Hofstadter-inspired concepts from cross-project structural patterns. Phase 3 reports results and updates timestamps.
+
+## Configuration
+
+Read `memory/knowledge/config.yaml` from the plugin directory to get:
+- `vault_path` and `output_dir`: the Obsidian vault output location
+- `distillation.suggestion_threshold`: number of new memories before suggesting distillation
+- `distillation.concepts_dir`: subdirectory name for concept files (default: `concepts`)
+
+Construct paths:
+- **Output base**: `{vault_path}/{output_dir}` (e.g., `~/Obsidian/ro14nd/Claude-Memory`)
+- **Concepts dir**: `{output_base}/{concepts_dir}` (e.g., `~/Obsidian/ro14nd/Claude-Memory/concepts`)
+
+## Phase 1: Scan and Consolidate
+
+### Step 1.1: Scan the Corpus
+
+Scan all memory directories: `~/.claude/projects/*/memory/*.md`
+
+Exclude:
+- `MEMORY.md` index files
+- Files in non-memory subdirectories
+
+For each file, read frontmatter and body. Parse these frontmatter fields:
+- `name`, `description`, `type` (metadata.type)
+- `status` (default: `active` if absent)
+- `last-validated`, `superseded-by`, `questioned-reason`
+
+### Step 1.2: Filter by Lifecycle
+
+- **Include**: memories with status `active` or `questioned` (or no status field)
+- **Skip**: memories with status `retired` or `revised`
+
+Track these counts for the report:
+- Total files scanned
+- Files included (active + questioned)
+- Files skipped (retired + revised)
+- Number of distinct projects
+
+If no memories are found after filtering, report: "No active memories to distill." and stop.
+
+If the user provided a focus topic argument, further filter to only memories whose name, description, or body content relates to that topic. Report how many memories were filtered by topic.
+
+### Step 1.3: Detect Duplicates
+
+Identify memories that express the same structural pattern in different words. Two memories are duplicates when:
+- They describe the same preference, pattern, or fact
+- They apply to the same context or scope
+- One is essentially a rewording of the other
+
+Group duplicates together. For each group, identify the **canonical** memory (the one with the richer description, more recent `last-validated`, or more specific scope).
+
+### Step 1.4: Merge Duplicates
+
+For each duplicate group, automatically:
+1. Keep the canonical memory. If the duplicate has useful details not in the canonical, incorporate them into the canonical's body.
+2. Mark each duplicate as `revised`:
+   - Set `status: revised` in frontmatter
+   - Set `superseded-by: {canonical-name}` in frontmatter
+   - Update `last-validated` to today's date
+3. Use `sed`/`awk` via Bash to modify memory files. CC restricts Write/Edit to the current project scope, but memory files live across all project directories under `~/.claude/projects/`.
+4. Track each merge action for the report (which files were merged into which canonical).
+
+### Step 1.5: Detect Contradictions
+
+Identify memories making opposing claims about the same subject. This includes:
+- Direct contradictions (memory A says X, memory B says not-X)
+- Scope conflicts (memory A gives blanket advice that memory B narrows to a specific context, without acknowledging the scope difference)
+- Cross-project contradictions (same pattern handled differently in different projects without context explaining why)
+
+For lifecycle status precedence when evaluating contradictions: `active` memories take precedence over `questioned` memories. If an active memory contradicts a questioned one, the active memory is likely more current.
+
+### Step 1.6: Resolve Contradictions Sequentially
+
+Present each contradiction **one at a time** to the user. For each contradiction:
+
+1. Show both memories with full context:
+   - Project name, file path, type, status
+   - Full body content of each memory
+2. Explain the specific contradiction
+3. Offer resolution options:
+   - **Scope**: Add context to each memory clarifying when it applies (e.g., "this applies to Go projects" vs "this applies to Python projects")
+   - **Retire one**: Mark the outdated memory as `retired`
+   - **Merge**: Combine into a single nuanced memory
+   - **Skip**: Leave both as-is for now
+4. Wait for the user's choice before presenting the next contradiction
+5. Apply the chosen resolution immediately
+6. Record the resolution (or skip) in the report
+
+### Step 1.7: Compress Verbose Entries
+
+Identify memories that can be expressed more concisely without losing essential meaning. A memory is verbose when:
+- The body restates the description in different words
+- The body contains filler phrases or unnecessary qualifications
+- The same point is made multiple times within the body
+
+For each verbose memory:
+1. Generate a compressed version preserving essential meaning
+2. Update the memory file with the compressed content
+3. Set `last-validated` to today's date
+4. Track the compression for the report (original vs compressed length)
+
+### Step 1.8: Edge Cases
+
+- **Empty corpus**: If no memories pass the filter, report "No active memories to distill." and skip to Phase 3.
+- **User declines all suggestions**: Track what was skipped. Report the skipped items in the summary.
+- **Single-project corpus**: Consolidation still works (dedup/compress within one project), but note in the report that cross-project analysis requires memories from multiple projects.
+
+## Phase 2: Concept Formation
+
+After consolidation, analyze the (now cleaned) corpus for structural patterns that recur across projects.
+
+### Step 2.1: Pattern Detection
+
+Analyze the consolidated corpus for **structural patterns**: recurring approaches, principles, or heuristics that appear across 2+ projects with 3+ supporting memories.
+
+A structural pattern is NOT:
+- A technology preference (that's a feedback memory)
+- A project-specific convention (that's scoped to one project)
+- A surface-level keyword match (same word used in different contexts)
+
+A structural pattern IS:
+- The same problem-solving approach applied in different domains
+- An architectural principle manifested across unrelated projects
+- A workflow heuristic that recurs regardless of technology stack
+
+Example: "search before create" appears as entity resolution in memories, dedup in data pipelines, and cache-check-before-compute in APIs. The surface implementations differ, but the structural pattern is the same.
+
+### Step 2.2: Check Existing Concepts
+
+Read all files in the concepts directory (`{output_base}/{concepts_dir}/`). For each detected pattern, compare against existing concepts to avoid duplicates.
+
+If a detected pattern matches an existing concept:
+- Flag it for **update** (Step 2.6, handled in concept evolution)
+- Do NOT create a new concept file
+
+If no concepts directory exists, create it.
+
+### Step 2.3: Create Concept Files
+
+For each new pattern (not matching an existing concept), create a concept file at `{concepts_dir}/{name}.md`:
+
+```markdown
+---
+name: {kebab-case-slug}
+description: {one-line summary of the analogical pattern}
+type: concept
+status: active
+created: {today YYYY-MM-DD}
+last-distilled: {today YYYY-MM-DD}
+source-count: {number of distinct source memories}
+membership-count: {total members across all distance levels}
+---
+
+## Pattern
+
+{Prose description of the structural analogy. What is the common pattern?
+How does it manifest differently across domains? Why is it significant?}
+
+## Membership
+
+### Core
+{Memories that directly exemplify the pattern}
+- `{project}/{filename}` — {why this memory is a core example}
+
+### Related
+{Memories that share the pattern with variations}
+- `{project}/{filename}` — {how this memory relates, what varies}
+
+### Peripheral
+{Memories with surface-level similarity only}
+- `{project}/{filename}` — {the surface connection}
+
+## Related Concepts
+
+{Wikilinks to other concepts with context annotations}
+- [[{concept-name}]] — {when this relationship is strong}
+
+## Evolution
+
+- {today}: Created with {source-count} sources from {project-count} projects
+```
+
+### Step 2.4: Classify Membership
+
+For each source memory in a concept, classify its distance:
+- **Core**: Directly exemplifies the pattern. The pattern IS what this memory describes.
+- **Related**: Shares the pattern with variations. The pattern is present but not the primary focus.
+- **Peripheral**: Surface-level similarity only. Uses similar words but the underlying pattern is different.
+
+### Step 2.5: Detect Concept Relationships
+
+Identify structural similarities between concepts. Two concepts are related when:
+- They share source memories (overlap in membership)
+- They address complementary aspects of a larger pattern
+- One is a specialization or generalization of the other
+
+Create `[[wikilinks]]` between related concepts with context annotations describing when the relationship is strong.
+
+### Step 2.6: Update Existing Concepts
+
+When a detected pattern matches an existing concept:
+1. Update the membership list: add new members, remove members whose source memories were retired or revised during consolidation
+2. Reclassify existing members if the pattern understanding has deepened
+3. Update `last-distilled` to today's date
+4. Update `source-count` and `membership-count`
+5. Append an entry to the `## Evolution` section:
+   - Date, action (strengthened/weakened/updated), details of what changed
+
+### Step 2.7: Detect Concept Merges
+
+If two concepts' memberships now largely overlap (>50% shared core+related members), suggest a merge to the user:
+1. Show both concepts with their memberships
+2. Explain the overlap
+3. If user approves: create merged concept, mark originals as `status: merged` with `superseded-by: {merged-name}`
+4. If user declines: note in the report
+
+### Step 2.8: Apply Lifecycle
+
+- **Viability threshold**: A concept needs at minimum 2 source memories from 2 projects.
+- Concepts below threshold: set `status: questioned` in frontmatter.
+- Previously `questioned` concepts still below threshold after this distillation run: transition to `status: retired`.
+- Previously `retired` concepts that gain new supporting evidence: transition back to `status: active`.
+
+### Step 2.9: Context-Window Overflow
+
+If the corpus is too large to fit in context:
+1. Do NOT attempt partial processing silently
+2. Report the limitation clearly:
+   ```
+   Corpus size ({count} memories, ~{token_estimate} tokens) exceeds context capacity.
+   Options:
+   - Run with a focus topic: /memory:distill {suggested_topic}
+   - Wait for the semantic memory layer (brainstorm #14)
+   ```
+3. Stop execution gracefully
+
+## Phase 3: Report and Cleanup
+
+### Step 3.1: Summary Report
+
+Output a structured report:
+
+```markdown
+# Distillation Report
+
+**Date**: {today}
+**Scanned**: {total_scanned} memories across {project_count} projects
+**Included**: {included_count} (active + questioned)
+**Skipped**: {skipped_count} (retired + revised)
+
+## Consolidation
+
+### Duplicates Merged
+{list of merges: "Merged {duplicate} into {canonical}" or "No duplicates found."}
+
+### Contradictions Resolved
+{list of resolutions with chosen action, or "No contradictions found."}
+
+### Entries Compressed
+{list of compressed entries with before/after lengths, or "No verbose entries found."}
+
+## Concepts
+
+### New Concepts Created
+{list of new concepts with source count and project count, or "No new concepts."}
+
+### Concepts Updated
+{list of updated concepts with what changed, or "No concepts updated."}
+
+### Concepts Merged
+{list of merged concepts, or "No concept merges."}
+
+### Lifecycle Changes
+{list of status transitions, or "No lifecycle changes."}
+
+## Summary
+
+{One-line summary: e.g., "Merged 3 duplicates, resolved 1 contradiction, created 2 concepts, updated 1 concept."}
+```
+
+### Step 3.2: Update Timestamps
+
+Update the `.last-distill` file in the output directory:
+```bash
+touch "{output_base}/.last-distill"
+```
+
+### Step 3.3: Remove Distillation Suggestion
+
+If a distillation suggestion line exists in `~/.claude/MEMORY.md`, remove it:
+```bash
+sed -i '' '/Distillation suggested/d' ~/.claude/MEMORY.md 2>/dev/null || true
+```
+
+On Linux (no `-i ''` form):
+```bash
+sed -i '/Distillation suggested/d' ~/.claude/MEMORY.md 2>/dev/null || true
+```
+
+Detect platform first and use the appropriate form.
+
+### Step 3.4: Trigger Sync
+
+After distillation is complete, inform the user that they should run `/memory:sync` to update the Obsidian vault with all changes (merged memories, new concepts, updated MOC).
+
+## Rules
+
+- Memory file modifications (merge, compress, status change) MUST use `sed`/`awk` via Bash. CC restricts Write/Edit to the current project scope, but memory files live across all project directories under `~/.claude/projects/`.
+- Concept files CAN use Write/Edit since they live in the Obsidian vault output directory.
+- Never delete memory files. Mark them as `revised` or `retired` instead.
+- Contradictions require user input. Never auto-resolve contradictions.
+- Duplicates can be auto-merged. The user does not need to approve each merge.
+- Verbose entry compression preserves essential meaning. When in doubt, keep the original.
+- All frontmatter modifications must preserve existing fields not being changed.
+- After modifying any memory files, recommend running `/memory:sync` to update Obsidian.
+- If invoked with a focus topic, clearly state that only a subset of the corpus was analyzed.

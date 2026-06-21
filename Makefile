@@ -13,12 +13,6 @@ install:
 	@claude plugin marketplace add ./ && echo "Marketplace added."
 	claude plugin install $(PLUGIN)
 	@bash scripts/ensure-hook.sh
-	@echo ""
-	@echo "=== POST-INSTALL ==="
-	@echo "Remove these sections from ~/.claude/CLAUDE.md (now provided by plugin):"
-	@echo "  - Memory Lifecycle Awareness"
-	@echo "  - Cross-Project Insights"
-	@echo "  - Entity Resolution for Memories"
 
 uninstall:
 	@echo "Removing plugin..."

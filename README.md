@@ -11,7 +11,7 @@ Without this plugin, Claude Code memories are flat files scattered across `~/.cl
 | `/memory:sync` | Sync CC memories to your Obsidian vault on demand |
 | `/memory:lint` | Semantic health check: find contradictions, orphans, and gaps |
 | `/memory:insight` | File a cross-project analysis as a permanent vault note |
-| `/memory:dream` | Consolidate and derive patterns across the corpus (planned) |
+| `/memory:distill` | Distill the corpus: consolidate duplicates, resolve contradictions, form cross-project concepts |
 
 In addition, the plugin:
 - Runs an automatic sync at the end of every CC session (SessionEnd hook)
@@ -99,16 +99,20 @@ The insight is saved to `~/Obsidian/ro14nd/Claude-Memory/insights/` with frontma
 
 This is the manual trigger. The plugin also auto-detects when Claude produces cross-project analysis and offers to save it (see Auto-Detection below).
 
-### /memory:dream
+### /memory:distill
 
-Memory consolidation pass. Planned but not yet implemented.
+Two-phase distillation of the memory corpus. Phase 1 consolidates the corpus by merging duplicates, resolving contradictions, and compressing verbose entries. Phase 2 forms Hofstadter-inspired concepts from cross-project structural patterns.
 
 ```
-/memory:dream                # Full corpus consolidation
-/memory:dream kubernetes     # Focus on a specific topic
+/memory:distill                    # Full corpus distillation
+/memory:distill kubernetes         # Focus on a specific topic
 ```
 
-When implemented, this will cluster related memories, derive cross-project patterns, and propose consolidating memories. For now, use `/memory:lint` for health checks and `/memory:insight` for manual insight capture.
+**Phase 1 (Consolidation)** scans all active memories across projects. Duplicates are merged automatically (richer description wins, the duplicate is marked as `revised`). Contradictions are presented one at a time for your resolution. Verbose entries are compressed while preserving essential meaning.
+
+**Phase 2 (Concept Formation)** analyzes the consolidated corpus for structural patterns recurring across 2+ projects with 3+ supporting memories. Each pattern becomes a concept file stored in the Obsidian vault under `concepts/`. Concepts track their source memories with distance labels (core, related, peripheral) and evolve across distillation runs.
+
+**Automatic suggestion**: When the sync hook detects 20+ new memories since the last distillation, it adds a suggestion line to `~/.claude/MEMORY.md`. Running distillation removes the suggestion.
 
 ## How It Works
 
@@ -199,6 +203,9 @@ The sync pipeline writes to an Obsidian vault, producing a browsable knowledge b
 ~/Obsidian/ro14nd/Claude-Memory/
 ├── MOC-Claude-Memory.md       # Map of Content (auto-generated index)
 ├── Review-Needed.base         # Obsidian Base view for questioned memories
+├── concepts/                  # Distilled cross-project concepts
+│   ├── search-before-create.md
+│   └── fail-fast-validate-early.md
 ├── insights/                  # Cross-project insight notes
 │   ├── insight-testing-patterns.md
 │   └── insight-error-handling.md
@@ -247,6 +254,10 @@ wikilink_scan_dirs:
 staleness:
   validation_threshold_days: 90
   project_inactivity_days: 60
+
+distillation:
+  suggestion_threshold: 20
+  concepts_dir: concepts
 ```
 
 Environment variables override config file values.
@@ -315,7 +326,7 @@ Check the `.last-sync` marker. If it's newer than all memory files, the incremen
 | Sync skill | `memory/skills/sync/SKILL.md` | Skill wrapper for manual sync |
 | Lint skill | `memory/skills/lint/SKILL.md` | Semantic health check logic |
 | Insight skill | `memory/skills/insight/SKILL.md` | Insight filing logic |
-| Dream skill | `memory/skills/dream/SKILL.md` | Stub for future consolidation |
+| Distill skill | `memory/skills/distill/SKILL.md` | Two-phase corpus distillation and concept formation |
 | Hook scripts | `scripts/ensure-hook.sh`, `scripts/check-hook.sh` | Hook registration and verification |
 | Config | `memory/knowledge/config.yaml` | Default configuration |
 

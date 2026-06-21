@@ -9,8 +9,11 @@ Last updated: 2026-06-17
 | 12 | 2026-06-01 | cc-memory-plugin | active | - | - |
 | 13 | 2026-06-17 | distillation-and-concepts | active | - | - |
 | 14 | 2026-06-17 | semantic-memory-layer | parked | - | - |
+| 15 | 2026-06-19 | snapshot-memory-detection | active | - | - |
 
 ## Open Threads
+
+- Detect and handle snapshot memories during distillation (from #15)
 
 - Concept file frontmatter schema design (from #13)
 - How to track concept evolution across distillation runs (from #13)

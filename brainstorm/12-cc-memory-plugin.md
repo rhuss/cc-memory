@@ -84,10 +84,35 @@ Start with the plugin (Approach A), architect the backend interface so EEM can b
 - Spec 005 CLAUDE.md sections (insight detection, entity resolution) move to plugin system prompt
 - Old files can be removed once the plugin is installed and validated
 
+## Implementation Status
+
+**Installed:** Plugin is installed at user scope (`memory@memory-plugin-development`) with commands, skills, scripts, and a SessionEnd sync hook.
+
+### What migrated successfully
+- SessionEnd sync hook (runs from plugin install path)
+- Skills: `/memory:sync`, `/memory:lint`, `/memory:insight`, `/memory:dream`
+- Plugin config (`knowledge/config.yaml`)
+
+### What cannot migrate: passive behavioral instructions
+
+CC plugins (as of June 2026) have **no instruction injection mechanism**. The `plugin.json` schema supports `name`, `version`, `description`, `author`, `license`, `hooks` but has no `instructions`, `systemPrompt`, or equivalent field. A CLAUDE.md at the plugin root is only loaded when working *on* the plugin repo, not injected into consumer sessions.
+
+Three sections in `~/.claude/CLAUDE.md` provide passive behavioral rules that shape how Claude acts in every session without explicit invocation:
+
+- **Memory Lifecycle Awareness**: Instructs Claude to respect `status` fields (`active`, `questioned`, `retired`, `revised`) when reading any memory file
+- **Cross-Project Insights Auto-Detection**: Trigger condition evaluated on every response, offering to save analysis when 2+ project directories are referenced
+- **Entity Resolution for Memories**: Modifies Claude's default memory-creation behavior to search-first before creating
+
+These **must remain in `~/.claude/CLAUDE.md`** until CC plugins gain an instruction injection capability. The original migration plan assumed this capability existed.
+
+### Cleanup completed from previous setup
+- Old SessionEnd hook entry removed from `~/.claude/settings.json` (duplicate of plugin hook)
+- Old hook script at `~/.claude/hooks/sync-memory-to-obsidian.sh` removed
+- Old commands at `~/.claude/commands/file-insight.md` and `~/.claude/commands/memory-lint.md` removed (replaced by plugin skills)
+
 ## Open Questions
 
-- What is the CC plugin directory convention? Is `~/.claude/plugins/` the right location, or does CC use a different structure for user plugins?
 - Should the markdown backend support wikilink-style cross-references (double brackets) or stick to standard markdown links?
 - How should the plugin config handle multiple backends simultaneously (e.g., sync to both markdown and Obsidian)?
 - What happens to existing synced memories when switching backends? Migration tool needed?
-- Should the plugin own the global CLAUDE.md memory sections entirely, or should some instructions remain in CLAUDE.md as fallback for sessions where the plugin isn't loaded?
+- When CC plugins gain an instruction injection mechanism, migrate the three CLAUDE.md sections into the plugin and remove them from `~/.claude/CLAUDE.md`

@@ -558,6 +558,67 @@ generate_moc() {
       done
     fi
 
+    # Concepts section: list concept files from Claude-Memory/concepts/
+    local concepts_dir="$OUTPUT_DIR/concepts"
+    if [[ -d "$concepts_dir" ]]; then
+      local -a concept_files=()
+      while IFS= read -r f; do
+        concept_files+=("$f")
+      done < <(find "$concepts_dir" -maxdepth 1 -name "*.md" -type f 2>/dev/null | sort)
+
+      if [[ ${#concept_files[@]} -gt 0 ]]; then
+        local -a concept_entries=()
+        for concept_file in "${concept_files[@]}"; do
+          [[ ! -r "$concept_file" ]] && continue
+
+          local concept_note_name
+          concept_note_name=$(basename "$concept_file" .md)
+          local c_description="" c_status="" c_source_count="" c_membership_count="" in_c_fm=false
+          while IFS= read -r line; do
+            if [[ "$line" == "---" ]]; then
+              if $in_c_fm; then break; else in_c_fm=true; continue; fi
+            fi
+            if $in_c_fm; then
+              case "$line" in
+                description:*) c_description="${line#description:}"; c_description="${c_description## }" ;;
+                status:*) c_status="${line#status:}"; c_status="${c_status## }" ;;
+                source-count:*) c_source_count="${line#source-count:}"; c_source_count="${c_source_count## }" ;;
+                membership-count:*) c_membership_count="${line#membership-count:}"; c_membership_count="${c_membership_count## }" ;;
+              esac
+            fi
+          done < "$concept_file"
+
+          [[ "$c_status" == "retired" || "$c_status" == "merged" ]] && continue
+
+          local c_badge=""
+          if [[ -n "$c_source_count" && -n "$c_membership_count" ]]; then
+            c_badge="\`[${c_source_count} sources, ${c_membership_count} members]\` "
+          fi
+          local c_status_tag=""
+          if [[ "$c_status" == "questioned" ]]; then
+            c_status_tag=" \`[questioned]\`"
+          fi
+
+          local entry=""
+          if [[ -n "$c_description" ]]; then
+            entry="- ${c_badge}[[$concept_note_name]] - $c_description${c_status_tag}"
+          else
+            entry="- ${c_badge}[[$concept_note_name]]${c_status_tag}"
+          fi
+          concept_entries+=("$entry")
+        done
+
+        if [[ ${#concept_entries[@]} -gt 0 ]]; then
+          echo "## Concepts"
+          echo ""
+          for entry in "${concept_entries[@]}"; do
+            echo "$entry"
+          done
+          echo ""
+        fi
+      fi
+    fi
+
     # Insights section: list insight notes from Claude-Memory/insights/
     local insights_dir="$OUTPUT_DIR/insights"
     if [[ -d "$insights_dir" ]]; then
@@ -699,6 +760,80 @@ check_staleness() {
   echo "$age_flagged"
 }
 
+read_config_field() {
+  local field="$1"
+  local config_file
+  config_file="$(dirname "$(dirname "$(dirname "${BASH_SOURCE[0]}")")")/memory/knowledge/config.yaml"
+  if [[ -f "$config_file" ]]; then
+    awk -v field="$field" '$1 == field":" { print $2 }' "$config_file" 2>/dev/null
+  fi
+}
+
+check_distillation_needed() {
+  local last_distill_file="$OUTPUT_DIR/.last-distill"
+
+  local threshold
+  threshold=$(read_config_field "suggestion_threshold")
+  threshold="${threshold:-20}"
+
+  local count=0
+  if [[ ! -f "$last_distill_file" ]]; then
+    # No prior distillation: count all memories
+    while IFS= read -r mem_dir; do
+      local total
+      total=$(find "$mem_dir" -maxdepth 1 -name "*.md" -type f ! -name "MEMORY.md" 2>/dev/null | wc -l)
+      count=$((count + total))
+    done < <(find "$CC_MEMORY_DIR" -maxdepth 2 -type d -name "memory" 2>/dev/null)
+  else
+    # Count memories newer than last distillation
+    while IFS= read -r mem_dir; do
+      local newer
+      newer=$(find "$mem_dir" -maxdepth 1 -name "*.md" -type f ! -name "MEMORY.md" -newer "$last_distill_file" 2>/dev/null | wc -l)
+      count=$((count + newer))
+    done < <(find "$CC_MEMORY_DIR" -maxdepth 2 -type d -name "memory" 2>/dev/null)
+  fi
+
+  if [[ $count -ge $threshold ]]; then
+    write_distill_suggestion "$count"
+  fi
+}
+
+write_distill_suggestion() {
+  local count="$1"
+  local global_memory="$HOME/.claude/MEMORY.md"
+  local last_distill_file="$OUTPUT_DIR/.last-distill"
+  local last_date="unknown"
+  if [[ -f "$last_distill_file" ]]; then
+    if stat -f %Sm -t %Y-%m-%d "$last_distill_file" &>/dev/null; then
+      last_date=$(stat -f %Sm -t %Y-%m-%d "$last_distill_file")
+    elif stat -c %y "$last_distill_file" &>/dev/null; then
+      last_date=$(stat -c %y "$last_distill_file" | cut -d' ' -f1)
+    fi
+  fi
+
+  local suggestion
+  if [[ "$last_date" == "unknown" ]]; then
+    suggestion="- [Distillation suggested](memory-distill-suggestion.md) — ${count} memories, never distilled"
+  else
+    suggestion="- [Distillation suggested](memory-distill-suggestion.md) — ${count} new memories since last run (${last_date})"
+  fi
+
+  if [[ ! -f "$global_memory" ]]; then
+    echo "$suggestion" > "$global_memory"
+    return
+  fi
+
+  if grep -qF "Distillation suggested" "$global_memory"; then
+    if [[ "$(uname)" == "Darwin" ]]; then
+      sed -i '' "s|.*Distillation suggested.*|${suggestion}|" "$global_memory"
+    else
+      sed -i "s|.*Distillation suggested.*|${suggestion}|" "$global_memory"
+    fi
+  else
+    echo "$suggestion" >> "$global_memory"
+  fi
+}
+
 check_project_activity() {
   local inactive_flagged=0
   local now
@@ -779,6 +914,8 @@ main() {
   changed_files=$(find_changed_files)
 
   if [[ -z "$changed_files" ]]; then
+    # No files to sync, but still check distillation suggestion
+    check_distillation_needed
     trap - EXIT
     release_lock
     return 0
@@ -799,6 +936,9 @@ main() {
 
   # Update last-sync timestamp
   touch "$LAST_SYNC_FILE"
+
+  # Check if distillation should be suggested
+  check_distillation_needed
 
   # Release lock and clear trap
   trap - EXIT

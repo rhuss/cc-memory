@@ -16,3 +16,8 @@ wikilink_scan_dirs:
 staleness:
   validation_threshold_days: 90
   project_inactivity_days: 60
+
+# Distillation settings
+distillation:
+  suggestion_threshold: 20
+  concepts_dir: concepts

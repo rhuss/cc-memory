@@ -9,7 +9,7 @@ Claude Code plugin for memory knowledge management: sync to Obsidian, semantic l
 | `/memory:sync` | Manually trigger memory sync to Obsidian vault |
 | `/memory:lint` | Run semantic health check across all memories |
 | `/memory:insight` | File cross-project analysis as a persistent note |
-| `/memory:dream` | Consolidate and derive patterns across memory corpus |
+| `/memory:distill` | Distill corpus: consolidate duplicates, resolve contradictions, form concepts |
 
 ## Memory Lifecycle Awareness
 
@@ -63,3 +63,9 @@ Before creating any new memory, search for existing memories that cover the same
 - **Multiple candidates** (2-3 matches): Present the top candidates and let the user decide
 
 This search-first behavior applies to all memory types (user, feedback, project, reference).
+
+<!-- SPECKIT START -->
+For additional context about technologies to be used, project structure,
+shell commands, and other important information, read the current plan
+at specs/001-memory-distill-concepts/plan.md
+<!-- SPECKIT END -->
