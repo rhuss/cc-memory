@@ -20,20 +20,21 @@ Implementation follows the spec; deviations trigger spec evolution
 
 ### II. Lifecycle Governance
 
-Every memory and concept carries a `status` field governed by a finite
-state machine: `active → questioned → revised | retired`. Transitions
-MUST follow valid paths. No memory is deleted; superseded memories are
-marked `revised` with a `superseded-by` reference. Concepts below the
-viability threshold (2 sources from 2 projects) are flagged, not removed.
+Every memory and concept carries a `status` field: `active` or
+`questioned`. Memories that are no longer valid MUST be deleted, not
+kept with tombstone statuses. The Obsidian sync preserves historical
+copies, so no information is lost. Concepts below the viability
+threshold (2 sources from 2 projects) are flagged `questioned`, then
+deleted if still below threshold on the next distillation run.
 
-### III. Non-Destructive Operations
+### III. Safe Operations
 
-All corpus operations (distill, lint, sync) MUST preserve data integrity.
-Duplicates are merged, not deleted. Contradictions require user input;
-auto-resolution is prohibited. Verbose entries are compressed while
-preserving essential meaning. File modifications to memories outside the
-current project scope MUST use shell commands (`sed`/`awk`), not
-Write/Edit tools.
+All corpus operations (distill, lint, sync, triage) MUST preserve data
+integrity. Duplicates are merged into a canonical memory; the duplicate
+is deleted. Contradictions require user input; auto-resolution is
+prohibited. Verbose entries are compressed while preserving essential
+meaning. File modifications to memories outside the current project
+scope MUST use shell commands (`sed`/`awk`/`rm`), not Write/Edit tools.
 
 ### IV. Documentation Currency
 
@@ -75,4 +76,4 @@ Amendment procedure:
 Versioning follows semver: MAJOR for principle removals or redefinitions,
 MINOR for new principles or material expansions, PATCH for clarifications.
 
-**Version**: 1.0.0 | **Ratified**: 2026-06-20 | **Last Amended**: 2026-06-20
+**Version**: 1.1.0 | **Ratified**: 2026-06-20 | **Last Amended**: 2026-06-22

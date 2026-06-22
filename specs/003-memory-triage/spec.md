@@ -103,6 +103,14 @@ After triage completes, the user sees a summary showing how many memories were a
 - **SC-003**: After triage and sync, the Obsidian "Memories Needing Review" Base view shows zero items.
 - **SC-004**: No questioned memories remain in any project's memory directory after a complete triage run.
 
+## Out of Scope
+
+- Consolidation (merging duplicates, compressing verbose entries): handled by `/memory:distill`
+- Contradiction detection: handled by `/memory:lint`
+- Concept formation: handled by `/memory:distill` Phase 2
+- Modifying the staleness detection hook itself
+- Obsidian-side triage UI (changes flow CC to Obsidian, not reverse)
+
 ## Assumptions
 
 - The sync script exists at the path discoverable via `find ~/.claude -name 'sync-memory-to-obsidian.sh'`.
