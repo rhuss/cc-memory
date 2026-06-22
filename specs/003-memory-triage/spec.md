@@ -63,6 +63,15 @@ After triage completes, the user sees a summary showing how many memories were a
 - What happens when all questioned memories are perpetual feedback? Auto-resolve all, show report, run sync. No interactive pass needed.
 - What happens when a memory file has been deleted externally between scan and triage? Skip it silently with a note in the report.
 - What happens when the sync script is not found? Warn but don't fail. Triage results are already applied to the source files.
+- What happens when the user says "done" mid-triage? Exit early, report partial results (what was processed so far), and run sync on what was already resolved.
+
+## Clarifications
+
+### Session 2026-06-22
+
+- Q: How should the type field be resolved when it appears in different frontmatter locations? → A: Check top-level `type:` first, fall back to `metadata.type:`. This matches existing skill conventions.
+- Q: Should interactive triage items be ordered by project or by questioned-reason? → A: Group by project. Users think in terms of project context, not flag reason.
+- Q: Should users be able to exit triage early? → A: Yes. "done" exits early, reports partial results, syncs what was processed.
 
 ## Requirements
 
@@ -70,10 +79,10 @@ After triage completes, the user sees a summary showing how many memories were a
 
 - **FR-001**: The command MUST scan all memory directories under `~/.claude/projects/*/memory/*.md` for files with `status: questioned` in frontmatter.
 - **FR-002**: The command MUST classify each questioned memory as either "perpetual feedback" (auto-resolvable) or "needs review" (interactive).
-- **FR-003**: The auto-resolution heuristic MUST classify type `feedback` memories as perpetual UNLESS the body contains time-sensitive indicators (version numbers, specific dates in YYYY format, project-state references like "current sprint", "after the migration", "v2.0", "3.x").
+- **FR-003**: The auto-resolution heuristic MUST classify type `feedback` memories as perpetual UNLESS the body contains time-sensitive indicators (version numbers, specific dates in YYYY format, project-state references like "current sprint", "after the migration", "v2.0", "3.x"). The type field MUST be resolved by checking top-level `type:` first, falling back to `metadata.type:`.
 - **FR-004**: Auto-resolved memories MUST have their `status` set to `active` and `last-validated` set to today's date.
-- **FR-005**: Interactive triage MUST present each remaining memory with: name, project (extracted from directory path), description, questioned-reason, and a one-line body preview (first non-frontmatter, non-blank line).
-- **FR-006**: Interactive triage MUST offer three actions per memory: keep (revalidate), delete (remove file), show (display full body then re-prompt).
+- **FR-005**: Interactive triage MUST present remaining memories grouped by project, with each memory showing: name, project (extracted from directory path), description, questioned-reason, and a one-line body preview (first non-frontmatter, non-blank line).
+- **FR-006**: Interactive triage MUST offer three actions per memory: keep (revalidate), delete (remove file), show (display full body then re-prompt). The user MAY also say "done" to exit triage early; partial results are reported and sync runs on what was processed.
 - **FR-007**: The command MUST support multiple `questioned-reason` values: `age`, `contradiction`, `orphan`.
 - **FR-008**: After all memories are processed, the command MUST run the Obsidian sync script automatically.
 - **FR-009**: After completion, the command MUST display a summary report with counts of auto-resolved, kept, deleted, and remaining questioned memories.
