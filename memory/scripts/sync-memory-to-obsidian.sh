@@ -240,33 +240,34 @@ transform_frontmatter() {
     fi
 
     if $in_frontmatter; then
-      case "$line" in
+      local trimmed="${line#"${line%%[![:space:]]*}"}"
+      case "$trimmed" in
         name:*)
-          name="${line#name:}"
+          name="${trimmed#name:}"
           name="${name## }"
           ;;
         description:*)
-          description="${line#description:}"
+          description="${trimmed#description:}"
           description="${description## }"
           ;;
         type:*)
-          type="${line#type:}"
+          type="${trimmed#type:}"
           type="${type## }"
           ;;
         status:*)
-          status="${line#status:}"
+          status="${trimmed#status:}"
           status="${status## }"
           ;;
         last-validated:*)
-          last_validated="${line#last-validated:}"
+          last_validated="${trimmed#last-validated:}"
           last_validated="${last_validated## }"
           ;;
         superseded-by:*)
-          superseded_by="${line#superseded-by:}"
+          superseded_by="${trimmed#superseded-by:}"
           superseded_by="${superseded_by## }"
           ;;
         questioned-reason:*)
-          questioned_reason="${line#questioned-reason:}"
+          questioned_reason="${trimmed#questioned-reason:}"
           questioned_reason="${questioned_reason## }"
           ;;
       esac
@@ -725,9 +726,10 @@ check_staleness() {
           if $in_fm; then break; else in_fm=true; continue; fi
         fi
         if $in_fm; then
-          case "$line" in
-            status:*) status="${line#status:}"; status="${status## }" ;;
-            last-validated:*) validated="${line#last-validated:}"; validated="${validated## }" ;;
+          local trimmed="${line#"${line%%[![:space:]]*}"}"
+          case "$trimmed" in
+            status:*) status="${trimmed#status:}"; status="${status## }" ;;
+            last-validated:*) validated="${trimmed#last-validated:}"; validated="${validated## }" ;;
           esac
         fi
       done < "$file"

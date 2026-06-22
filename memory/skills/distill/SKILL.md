@@ -110,7 +110,7 @@ Identify memories that can be expressed more concisely without losing essential 
 For each verbose memory:
 1. Generate a compressed version preserving essential meaning
 2. Update the memory file with the compressed content
-3. Set `last-validated` to today's date
+3. Set top-level `last-validated` to today's date (not under `metadata:`, the staleness detection requires top-level)
 4. Track the compression for the report (original vs compressed length)
 
 ### Step 1.8: Edge Cases

@@ -71,13 +71,21 @@ sedi() {
 }
 ```
 
-Then apply revalidation. Check file exists before modifying, and verify sed succeeds:
+Then apply revalidation. Check file exists before modifying, and verify sed succeeds.
+
+**Important**: `last-validated` MUST be at the top level in frontmatter (not indented under `metadata:`). The staleness detection reads both locations, but writing at top-level ensures consistent behavior.
 
 ```bash
 if [[ -f "$file" ]]; then
   if sedi 's/^status: questioned$/status: active/' "$file" && \
-     sedi '/^questioned-reason:/d' "$file" && \
-     sedi "s/^last-validated: .*/last-validated: $(date +%Y-%m-%d)/" "$file"; then
+     sedi '/^questioned-reason:/d' "$file"; then
+    # Update or add top-level last-validated
+    if grep -q '^last-validated:' "$file"; then
+      sedi "s/^last-validated: .*/last-validated: $(date +%Y-%m-%d)/" "$file"
+    else
+      sedi "/^status: active$/a\\
+last-validated: $(date +%Y-%m-%d)" "$file"
+    fi
     # Track as auto-resolved
   else
     # sed failed, track as skipped
