@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-06-20
+Last updated: 2026-06-22
 
 ## Sessions
 
@@ -11,14 +11,17 @@ Last updated: 2026-06-20
 | 14 | 2026-06-17 | semantic-memory-layer | parked | - | - |
 | 15 | 2026-06-19 | snapshot-memory-detection | active | - | - |
 | 16 | 2026-06-20 | knowledge-surfacing | active | - | - |
+| 17 | 2026-06-22 | memory-triage | active | - | - |
 
 ## Open Threads
 
+- Exact heuristic for "perpetual feedback" auto-revalidation classification (from #17)
+- Should /memory:lint set questioned status with contradiction/orphan reasons automatically? (from #17)
+- Should triage support a --project filter? (from #17)
 - Detect and handle snapshot memories during distillation (from #15)
 - Autonomous consolidation at SessionEnd vs interactive distill split (from #16)
 - Knowledge section format and project-relevance filtering (from #16)
 - Belief confidence threshold for Knowledge section surfacing (from #16)
-
 - Concept file frontmatter schema design (from #13)
 - How to track concept evolution across distillation runs (from #13)
 - Threshold tuning for automatic distillation suggestion (from #13)
