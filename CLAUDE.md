@@ -10,7 +10,7 @@ Claude Code plugin for memory knowledge management: sync to Obsidian, semantic l
 | `/memory:lint` | Run semantic health check across all memories |
 | `/memory:insight` | File cross-project analysis as a persistent note |
 | `/memory:distill` | Distill corpus: consolidate duplicates, resolve contradictions, form concepts |
-| `/memory:triage` | Inbox-zero triage for questioned memories with auto-resolve and interactive review |
+| `/memory:triage` | Inbox-zero triage: auto-resolve perpetual feedback, interactively review the rest, sync to Obsidian |
 
 ## Memory Lifecycle Awareness
 

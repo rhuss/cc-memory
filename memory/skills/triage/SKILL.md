@@ -20,15 +20,16 @@ Fast inbox-zero triage for questioned memories. Two passes: auto-resolve perpetu
 Find all questioned memories across all projects:
 
 ```bash
-find ~/.claude/projects -path '*/memory/*.md' ! -name 'MEMORY.md' -exec grep -l '^status: questioned' {} \; 2>/dev/null
+find ~/.claude/projects -path '*/memory/*.md' ! -name 'MEMORY.md' -exec grep -l '^\s*status:\s*questioned' {} \; 2>/dev/null
 ```
 
 For each file found, extract frontmatter fields using grep/sed:
-- `name`: `grep '^name:' "$file" | head -1 | sed 's/^name: *//'`
-- `description`: `grep '^description:' "$file" | head -1 | sed 's/^description: *//' | sed 's/^"//' | sed 's/"$//'`
-- `type`: Check top-level `type:` first, then `metadata.type:` via `grep -A1 'metadata:' "$file" | grep 'type:' | sed 's/.*type: *//'`
-- `questioned-reason`: `grep '^questioned-reason:' "$file" | head -1 | sed 's/^questioned-reason: *//'`
-- `project`: Extract from directory path: `echo "$file" | sed 's|.*/projects/-Users-rhuss-||; s|/memory/.*||' | sed 's|-|/|g' | rev | cut -d/ -f1 | rev`
+- `name`: `grep '^\s*name:' "$file" | head -1 | sed 's/.*name:\s*//'`
+- `description`: `grep '^\s*description:' "$file" | head -1 | sed 's/.*description:\s*//' | sed 's/^"//' | sed 's/"$//'`
+- `type`: Extract with `grep -E '^\s*type:' "$file" | head -1 | sed 's/.*type:\s*//'` (matches both top-level and indented type fields; first match wins, which is top-level if present)
+- `questioned-reason`: `grep '^\s*questioned-reason:' "$file" | head -1 | sed 's/.*questioned-reason:\s*//'`
+- `project`: Extract from directory path: `basename "$(dirname "$(dirname "$file")")"`
+- `preview`: First non-blank body line: `awk '/^---$/{ if(++c==2) flag=1; next } flag && NF{ print; exit }' "$file"`
 
 Build an in-memory list of all questioned memories with these fields plus the full file path.
 
@@ -46,7 +47,8 @@ For each questioned memory, classify it:
 
 **Auto-resolvable** if ALL of these are true:
 1. Type is `feedback`
-2. Body content does NOT contain any time-sensitive indicators (case-insensitive substring match):
+2. Questioned-reason is `age` (NOT `contradiction` or `orphan`, which require human judgment)
+3. Body content does NOT contain any time-sensitive indicators (case-insensitive substring match):
    - Version patterns: `v1`, `v2`, `v3`, `v4`, `v5`, `1.x`, `2.x`, `3.x`, `.0.`
    - Year patterns: `2024`, `2025`, `2026`, `2027`
    - Temporal phrases: `current sprint`, `after the migration`, `before the release`, `this quarter`, `next month`, `temporary`, `until we`, `for now`
@@ -57,20 +59,32 @@ For each questioned memory, classify it:
 
 For each auto-resolvable memory, revalidate it:
 
-Detect platform first for sed syntax:
+Define a revalidation function that handles platform-specific sed and error checking:
+
 ```bash
-if [[ "$(uname)" == "Darwin" ]]; then
-  SED_INPLACE="sed -i ''"
-else
-  SED_INPLACE="sed -i"
-fi
+sedi() {
+  if [[ "$(uname)" == "Darwin" ]]; then
+    sed -i '' "$@"
+  else
+    sed -i "$@"
+  fi
+}
 ```
 
-Then apply:
+Then apply revalidation. Check file exists before modifying, and verify sed succeeds:
+
 ```bash
-$SED_INPLACE 's/^status: questioned$/status: active/' "$file"
-$SED_INPLACE '/^questioned-reason:/d' "$file"
-$SED_INPLACE "s/^last-validated: .*/last-validated: $(date +%Y-%m-%d)/" "$file"
+if [[ -f "$file" ]]; then
+  if sedi 's/^status: questioned$/status: active/' "$file" && \
+     sedi '/^questioned-reason:/d' "$file" && \
+     sedi "s/^last-validated: .*/last-validated: $(date +%Y-%m-%d)/" "$file"; then
+    # Track as auto-resolved
+  else
+    # sed failed, track as skipped
+  fi
+else
+  # File disappeared, track as skipped
+fi
 ```
 
 Track auto-resolved files in a list for the report.
@@ -102,6 +116,7 @@ For each memory, use `AskUserQuestion` with:
   - `Keep` - "Revalidate this memory (set active, update last-validated)"
   - `Delete` - "Remove this memory file permanently"
   - `Show` - "Display full content before deciding"
+  - `Skip remaining` - "Stop triage here, leave remaining memories as-is"
 
 ### Handling "Show"
 
@@ -113,7 +128,7 @@ When user selects "Show":
 
 ### Handling "Keep"
 
-Apply the same sed commands as auto-resolution (Step 2): set status to active, remove questioned-reason, update last-validated.
+Apply the same `sedi` function from Step 2: set status to active, remove questioned-reason, update last-validated. Check file exists before modifying.
 
 ### Handling "Delete"
 
@@ -121,10 +136,10 @@ Apply the same sed commands as auto-resolution (Step 2): set status to active, r
 rm "$file"
 ```
 
-### Early Exit
+### Handling "Skip remaining"
 
-If the user provides "Other" input containing "done", "stop", or "skip all":
-- Stop processing remaining memories
+When user selects "Skip remaining":
+- Stop processing remaining memories immediately
 - Record unprocessed memories as "remaining" in the report
 - Proceed to Step 4 (sync) and Step 5 (report)
 
