@@ -24,6 +24,14 @@ When creating a new memory, always include `last-validated: YYYY-MM-DD` (today's
 
 When updating an existing memory, set `last-validated` to the current date to prevent staleness detection from flagging it.
 
+## Knowledge Surfacing
+
+Each project's MEMORY.md may contain a `## Knowledge` section with one-line entries pointing to concepts and insights relevant to that project. These entries are written automatically by the SessionEnd sync hook and by `/memory:distill`.
+
+When you see a knowledge entry like `- [verify-before-act](path) — description`, read the linked file when the current task matches the pattern. The knowledge file contains the full context (membership, related concepts, evolution history).
+
+Do NOT modify the `## Knowledge` section manually. It is regenerated on every sync and distillation run.
+
 ## Cross-Project Insights
 
 Previously filed cross-project insights are stored in `~/Obsidian/ro14nd/Claude-Memory/insights/`. When working on a task that spans multiple projects or technologies, check this directory for relevant prior analysis before starting fresh. Use `rg "topic" ~/Obsidian/ro14nd/Claude-Memory/insights/` to search.

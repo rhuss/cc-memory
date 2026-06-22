@@ -114,6 +114,8 @@ Two-phase distillation of the memory corpus. Phase 1 consolidates the corpus by 
 
 **Automatic suggestion**: When the sync hook detects 20+ new memories since the last distillation, it adds a suggestion line to `~/.claude/MEMORY.md`. Running distillation removes the suggestion.
 
+**Knowledge surfacing**: After concept formation, distillation writes a `## Knowledge` section to each relevant project's MEMORY.md. This surfaces concepts and insights in future CC sessions without bloating the global CLAUDE.md. See [Knowledge Surfacing](#knowledge-surfacing) below.
+
 ## How It Works
 
 ### Automatic Sync (SessionEnd Hook)
@@ -160,6 +162,26 @@ When Claude creates a new memory, it searches existing memories first to avoid d
 - Multiple candidates: present them and let you decide
 
 This prevents the corpus from filling up with overlapping memories that say slightly different things about the same topic.
+
+### Knowledge Surfacing
+
+Concepts and insights created by distillation live in the Obsidian vault, which CC doesn't auto-load. To bridge this gap, the plugin writes a `## Knowledge` section to each project's MEMORY.md with one-line entries pointing to relevant knowledge files.
+
+```
+## Knowledge
+- [verify-before-act](/Users/you/Obsidian/vault/Claude-Memory/concepts/verify-before-act.md) — always read current state before acting
+- [testing-patterns](/Users/you/Obsidian/vault/Claude-Memory/insights/insight-testing-patterns.md) — cross-project testing comparison
+```
+
+Each entry is one line: name, absolute path, and one-line description. Claude sees these entries when starting a session and can read the full knowledge file on demand when the situation matches.
+
+**When entries are written:**
+- After `/memory:distill` completes (Phase 3 refreshes all indexes)
+- On every SessionEnd hook run (keeps entries current between distillation runs)
+
+**Project-relevance filtering**: A knowledge entry only appears in a project's MEMORY.md if that project has memories listed in the knowledge file's membership (concepts) or source-projects (insights). A project with no participation in any concept or insight gets no Knowledge section.
+
+**Knowledge types are unified**: Concepts, insights, and future beliefs all appear in the same `## Knowledge` section. The type is distinguished by the knowledge file's frontmatter (`type: concept|insight|belief`), not by the index.
 
 ### Cross-Project Insight Auto-Detection
 

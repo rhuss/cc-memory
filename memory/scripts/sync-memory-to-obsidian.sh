@@ -769,6 +769,162 @@ read_config_field() {
   fi
 }
 
+parse_concept_membership() {
+  local concept_file="$1"
+  local in_membership=false
+  while IFS= read -r line; do
+    if [[ "$line" == "## Membership" ]]; then
+      in_membership=true
+      continue
+    fi
+    if $in_membership && [[ "$line" =~ ^## ]] && [[ "$line" != "### "* ]]; then
+      break
+    fi
+    if $in_membership && [[ "$line" =~ \`([^/]+)/ ]]; then
+      echo "${BASH_REMATCH[1]}"
+    fi
+  done < "$concept_file" | sort -u
+}
+
+parse_insight_projects() {
+  local insight_file="$1"
+  local in_fm=false in_sp=false
+  while IFS= read -r line; do
+    if [[ "$line" == "---" ]]; then
+      if $in_fm; then break; else in_fm=true; continue; fi
+    fi
+    if $in_fm; then
+      if [[ "$line" =~ ^source-projects: ]]; then
+        local inline="${line#source-projects:}"
+        inline="${inline## }"
+        if [[ "$inline" =~ ^\[.*\]$ ]]; then
+          echo "$inline" | tr -d '[]' | tr ',' '\n' | sed 's/^ *//;s/ *$//'
+          return
+        fi
+        in_sp=true
+        continue
+      fi
+      if $in_sp; then
+        if [[ "$line" =~ ^[[:space:]]*-[[:space:]]+(.*) ]]; then
+          echo "${BASH_REMATCH[1]}" | sed 's/^ *//;s/ *$//'
+        else
+          break
+        fi
+      fi
+    fi
+  done < "$insight_file"
+}
+
+build_knowledge_entries() {
+  local cfg_concepts_dir
+  cfg_concepts_dir=$(read_config_field concepts_dir || true)
+  local concepts_dir="$OUTPUT_DIR/${cfg_concepts_dir:-concepts}"
+  local insights_dir="$OUTPUT_DIR/insights"
+
+  declare -gA KNOWLEDGE_MAP
+
+  if [[ -d "$concepts_dir" ]]; then
+    while IFS= read -r cfile; do
+      local cstatus
+      cstatus=$(parse_frontmatter_field "$cfile" "status" || true)
+      [[ "$cstatus" == "retired" || "$cstatus" == "merged" || "$cstatus" == "questioned" ]] && continue
+
+      local cname cdesc
+      cname=$(parse_frontmatter_field "$cfile" "name" || true)
+      cdesc=$(parse_frontmatter_field "$cfile" "description" || true)
+      [[ -z "$cname" ]] && continue
+
+      local entry="- [$cname]($cfile) — $cdesc"
+
+      while IFS= read -r proj; do
+        [[ -z "$proj" ]] && continue
+        KNOWLEDGE_MAP["$proj"]+="${entry}"$'\n'
+      done < <(parse_concept_membership "$cfile")
+    done < <(find "$concepts_dir" -maxdepth 1 -name "*.md" -type f 2>/dev/null)
+  fi
+
+  if [[ -d "$insights_dir" ]]; then
+    while IFS= read -r ifile; do
+      local iname idesc
+      iname=$(parse_frontmatter_field "$ifile" "name" || true)
+      idesc=$(parse_frontmatter_field "$ifile" "description" || true)
+      [[ -z "$iname" ]] && continue
+
+      local entry="- [$iname]($ifile) — $idesc"
+
+      while IFS= read -r proj; do
+        [[ -z "$proj" ]] && continue
+        KNOWLEDGE_MAP["$proj"]+="${entry}"$'\n'
+      done < <(parse_insight_projects "$ifile")
+    done < <(find "$insights_dir" -maxdepth 1 -name "*.md" -type f 2>/dev/null)
+  fi
+}
+
+write_knowledge_section() {
+  local memory_md="$1"
+  local entries="$2"
+
+  if [[ ! -f "$memory_md" ]]; then
+    mkdir -p "$(dirname "$memory_md")"
+    {
+      echo "## Knowledge"
+      echo ""
+      echo "$entries"
+    } > "$memory_md"
+    return
+  fi
+
+  # Compare existing Knowledge section with new content; skip write if unchanged
+  if grep -q "^## Knowledge" "$memory_md"; then
+    local existing
+    existing=$(sed -n '/^## Knowledge$/,$p' "$memory_md")
+    local new_section
+    new_section=$(printf '## Knowledge\n\n%s\n' "$entries")
+    if [[ "$existing" == "$new_section" ]]; then
+      return
+    fi
+    if [[ "$(uname)" == "Darwin" ]]; then
+      sed -i '' '/^## Knowledge$/,$d' "$memory_md"
+    else
+      sed -i '/^## Knowledge$/,$d' "$memory_md"
+    fi
+  fi
+
+  # Strip trailing blank lines to prevent whitespace accumulation across syncs
+  local tmp
+  tmp=$(cat "$memory_md")
+  printf '%s\n' "$tmp" > "$memory_md"
+
+  {
+    echo ""
+    echo "## Knowledge"
+    echo ""
+    echo "$entries"
+  } >> "$memory_md"
+}
+
+refresh_all_knowledge_indexes() {
+  unset KNOWLEDGE_MAP
+  declare -gA KNOWLEDGE_MAP
+  build_knowledge_entries
+
+  if [[ ${#KNOWLEDGE_MAP[@]} -eq 0 ]]; then
+    return
+  fi
+
+  while IFS= read -r mem_dir; do
+    local proj_dir_name
+    proj_dir_name=$(basename "$(dirname "$mem_dir")")
+    local short_name
+    short_name=$(extract_project_name "$proj_dir_name")
+
+    if [[ -n "${KNOWLEDGE_MAP[$short_name]+_}" ]]; then
+      local memory_md="$mem_dir/MEMORY.md"
+      write_knowledge_section "$memory_md" "${KNOWLEDGE_MAP[$short_name]}"
+    fi
+  done < <(find "$CC_MEMORY_DIR" -maxdepth 2 -type d -name "memory" 2>/dev/null)
+}
+
 check_distillation_needed() {
   local last_distill_file="$OUTPUT_DIR/.last-distill"
 
@@ -914,8 +1070,9 @@ main() {
   changed_files=$(find_changed_files)
 
   if [[ -z "$changed_files" ]]; then
-    # No files to sync, but still check distillation suggestion
+    # No files to sync, but still run housekeeping
     check_distillation_needed
+    refresh_all_knowledge_indexes
     trap - EXIT
     release_lock
     return 0
@@ -939,6 +1096,9 @@ main() {
 
   # Check if distillation should be suggested
   check_distillation_needed
+
+  # Refresh knowledge indexes in all project MEMORY.md files
+  refresh_all_knowledge_indexes
 
   # Release lock and clear trap
   trap - EXIT

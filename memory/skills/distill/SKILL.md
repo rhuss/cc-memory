@@ -318,7 +318,20 @@ sed -i '/Distillation suggested/d' ~/.claude/MEMORY.md 2>/dev/null || true
 
 Detect platform first and use the appropriate form.
 
-### Step 3.4: Trigger Sync
+### Step 3.4: Refresh Knowledge Indexes
+
+After distillation completes, refresh the `## Knowledge` section in each project's MEMORY.md by running the sync script's `refresh_all_knowledge_indexes` function:
+
+```bash
+SYNC_SCRIPT="$(find ~/.claude -path '*/memory/*/scripts/sync-memory-to-obsidian.sh' 2>/dev/null | head -1)"
+if [[ -n "$SYNC_SCRIPT" ]]; then
+  bash -c "source '$SYNC_SCRIPT' && refresh_all_knowledge_indexes"
+fi
+```
+
+This scans the concepts and insights directories, matches each knowledge file to projects via membership/source-projects, and writes a `## Knowledge` section with one-line entries to each relevant project's MEMORY.md. The next CC session in any of those projects will see the knowledge entries in its context.
+
+### Step 3.5: Trigger Sync
 
 After distillation is complete, inform the user that they should run `/memory:sync` to update the Obsidian vault with all changes (merged memories, new concepts, updated MOC).
 
