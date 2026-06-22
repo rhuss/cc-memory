@@ -12,6 +12,7 @@ Without this plugin, Claude Code memories are flat files scattered across `~/.cl
 | `/memory:lint` | Semantic health check: find contradictions, orphans, and gaps |
 | `/memory:insight` | File a cross-project analysis as a permanent vault note |
 | `/memory:distill` | Distill the corpus: consolidate duplicates, resolve contradictions, form cross-project concepts |
+| `/memory:triage` | Inbox-zero triage: auto-resolve perpetual feedback, interactively review the rest, sync to Obsidian |
 
 In addition, the plugin:
 - Runs an automatic sync at the end of every CC session (SessionEnd hook)
