@@ -175,13 +175,7 @@ is_valid_transition() {
       [[ "$to" == "questioned" ]] && return 0
       ;;
     questioned)
-      [[ "$to" == "active" || "$to" == "revised" || "$to" == "retired" ]] && return 0
-      ;;
-    retired)
       [[ "$to" == "active" ]] && return 0
-      ;;
-    revised)
-      return 1
       ;;
   esac
   return 1

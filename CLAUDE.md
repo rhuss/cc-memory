@@ -17,8 +17,8 @@ When working with auto memory files, respect the lifecycle `status` field in fro
 
 - **`active`**: Use the memory normally. This is the default when no status field is present.
 - **`questioned`**: Do not rely on this memory without verification. Check the `questioned-reason` field and verify the memory's content against the current project state before using it. If the memory is still accurate, update its status to `active` and set `last-validated` to today's date.
-- **`retired`**: Skip this memory entirely. Do not act on it or reference it.
-- **`revised`**: Skip this memory. Follow the `superseded-by` field to find the replacement memory.
+
+Memories that are no longer valid should be **deleted**, not kept with a status flag. Dead memories create noise and are easy to overlook. The Obsidian sync preserves historical copies, so no information is lost.
 
 When creating a new memory, always include `last-validated: YYYY-MM-DD` (today's date) in the frontmatter alongside name, description, and type.
 

@@ -21,7 +21,6 @@ Run a semantic health check across all Claude Code memories. Surfaces contradict
 
 2. **Filter by lifecycle status**: Read each file's frontmatter `status` field.
    - **Include**: `active` memories and `questioned` memories (no status field = `active`)
-   - **Skip**: `retired` and `revised` memories
 
 3. **Read each included memory's frontmatter and body content.** Track the total count and project count for the report header.
 
@@ -36,7 +35,7 @@ Run a semantic health check across all Claude Code memories. Surfaces contradict
    **Orphans**: Memories that have no `[[wikilink]]` references to other memories AND are not referenced by any other memory's `[[wikilink]]`. Completely isolated in the memory graph. For each orphan:
    - Link the memory file
    - Explain why it appears isolated
-   - Suggest: connect (add relevant links), verify (confirm it's still needed), or retire
+   - Suggest: connect (add relevant links), verify (confirm it's still needed), or delete
 
    **Gaps**: Topics or subjects mentioned across multiple memories that lack a dedicated consolidating memory. For example, if "Kubernetes" is referenced in 4 different project memories but no memory captures the user's overall Kubernetes approach. For each gap:
    - Name the topic
@@ -49,7 +48,7 @@ Run a semantic health check across all Claude Code memories. Surfaces contradict
    # Memory Lint Report
 
    **Scanned**: {count} memories across {project_count} projects
-   **Filtered**: active and questioned only (skipped retired/revised)
+   **Filtered**: active and questioned only
 
    ## Contradictions
 

@@ -47,12 +47,10 @@ For each file, read frontmatter and body. Parse these frontmatter fields:
 ### Step 1.2: Filter by Lifecycle
 
 - **Include**: memories with status `active` or `questioned` (or no status field)
-- **Skip**: memories with status `retired` or `revised`
 
 Track these counts for the report:
 - Total files scanned
 - Files included (active + questioned)
-- Files skipped (retired + revised)
 - Number of distinct projects
 
 If no memories are found after filtering, report: "No active memories to distill." and stop.
@@ -72,11 +70,8 @@ Group duplicates together. For each group, identify the **canonical** memory (th
 
 For each duplicate group, automatically:
 1. Keep the canonical memory. If the duplicate has useful details not in the canonical, incorporate them into the canonical's body.
-2. Mark each duplicate as `revised`:
-   - Set `status: revised` in frontmatter
-   - Set `superseded-by: {canonical-name}` in frontmatter
-   - Update `last-validated` to today's date
-3. Use `sed`/`awk` via Bash to modify memory files. CC restricts Write/Edit to the current project scope, but memory files live across all project directories under `~/.claude/projects/`.
+2. Delete each duplicate file with `rm` via Bash.
+3. Use `sed`/`awk` via Bash for memory file modifications. CC restricts Write/Edit to the current project scope, but memory files live across all project directories under `~/.claude/projects/`.
 4. Track each merge action for the report (which files were merged into which canonical).
 
 ### Step 1.5: Detect Contradictions
@@ -98,7 +93,7 @@ Present each contradiction **one at a time** to the user. For each contradiction
 2. Explain the specific contradiction
 3. Offer resolution options:
    - **Scope**: Add context to each memory clarifying when it applies (e.g., "this applies to Go projects" vs "this applies to Python projects")
-   - **Retire one**: Mark the outdated memory as `retired`
+   - **Delete one**: Delete the outdated memory file
    - **Merge**: Combine into a single nuanced memory
    - **Skip**: Leave both as-is for now
 4. Wait for the user's choice before presenting the next contradiction
@@ -218,7 +213,7 @@ Create `[[wikilinks]]` between related concepts with context annotations describ
 ### Step 2.6: Update Existing Concepts
 
 When a detected pattern matches an existing concept:
-1. Update the membership list: add new members, remove members whose source memories were retired or revised during consolidation
+1. Update the membership list: add new members, remove members whose source memories were deleted during consolidation
 2. Reclassify existing members if the pattern understanding has deepened
 3. Update `last-distilled` to today's date
 4. Update `source-count` and `membership-count`
@@ -237,8 +232,7 @@ If two concepts' memberships now largely overlap (>50% shared core+related membe
 
 - **Viability threshold**: A concept needs at minimum 2 source memories from 2 projects.
 - Concepts below threshold: set `status: questioned` in frontmatter.
-- Previously `questioned` concepts still below threshold after this distillation run: transition to `status: retired`.
-- Previously `retired` concepts that gain new supporting evidence: transition back to `status: active`.
+- Previously `questioned` concepts still below threshold after this distillation run: delete the concept file.
 
 ### Step 2.9: Context-Window Overflow
 
@@ -265,7 +259,7 @@ Output a structured report:
 **Date**: {today}
 **Scanned**: {total_scanned} memories across {project_count} projects
 **Included**: {included_count} (active + questioned)
-**Skipped**: {skipped_count} (retired + revised)
+**Included**: {included_count} (active + questioned)
 
 ## Consolidation
 
@@ -339,7 +333,7 @@ After distillation is complete, inform the user that they should run `/memory:sy
 
 - Memory file modifications (merge, compress, status change) MUST use `sed`/`awk` via Bash. CC restricts Write/Edit to the current project scope, but memory files live across all project directories under `~/.claude/projects/`.
 - Concept files CAN use Write/Edit since they live in the Obsidian vault output directory.
-- Never delete memory files. Mark them as `revised` or `retired` instead.
+- Delete memories that are no longer valid. The Obsidian sync preserves historical copies, so no information is lost. Do not keep dead memories with status flags.
 - Contradictions require user input. Never auto-resolve contradictions.
 - Duplicates can be auto-merged. The user does not need to approve each merge.
 - Verbose entry compression preserves essential meaning. When in doubt, keep the original.
