@@ -110,6 +110,14 @@ As a cc-memory user, I want the distill process to treat contradictions between 
 - **SC-004**: All existing concepts (without relationship fields) continue to work without modification after this feature ships.
 - **SC-005**: The contradiction-to-concept pathway is offered at least once when a contradiction exists, and the user can accept or reject it without disrupting the normal distill flow.
 
+## Clarifications
+
+### Session 2026-06-26
+
+- Q: What is the exact frontmatter format for the `tensions` field? → A: A YAML list of objects, each with `concept` (name slug) and `boundary` (one-line description of the conflict context). Example: `tensions: [{concept: respect-user-state, boundary: "destructive actions inside automated pipelines"}]`
+- Q: How does distill detect that one concept specializes another? → A: Two heuristics: (1) explicit prose mentions in the Related Concepts section ("a specialization of X"), and (2) membership overlap where one concept's members are a subset pattern of another's. Both evaluated by the LLM during Phase 2.
+- Q: Should hierarchy links be proposed interactively or applied automatically? → A: Proposed interactively during distill. The user confirms or rejects each proposed relationship.
+
 ## Assumptions
 
 - The current 5 concepts are small enough that hierarchy and tension detection can be done by the LLM reading all concept files in a single pass. No algorithmic pre-filtering is needed.
