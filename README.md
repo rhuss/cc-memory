@@ -1,46 +1,111 @@
 # cc-memory
 
-Claude Code plugin that turns ephemeral session knowledge into a persistent, maintained knowledge base. Every time Claude learns your preferences, discovers a cross-project pattern, or produces a useful analysis, that knowledge can survive the session and be available in every future session.
+A Claude Code plugin that gives your AI assistant a **persistent, self-organizing memory** that grows smarter across projects and sessions.
 
-Without this plugin, Claude Code memories are flat files scattered across `~/.claude/projects/*/memory/` with no maintenance, no quality checks, and no way to browse them. The cc-memory plugin adds lifecycle management, Obsidian vault integration, semantic linting, and cross-project insight capture.
+Claude Code's built-in auto-memory writes flat files. They accumulate without maintenance, contradict each other over time, and stay locked inside individual projects. The cc-memory plugin transforms this raw material into a living knowledge base: it detects cross-project patterns, forms higher-level concepts, tracks which knowledge is actively useful, and surfaces the right context at the right time.
 
-## What You Get
+## Why This Is Different
 
-| Command | What it does |
-|---------|-------------|
-| `/memory:sync` | Sync CC memories to your Obsidian vault on demand |
-| `/memory:lint` | Semantic health check: find contradictions, orphans, and gaps |
-| `/memory:insight` | File a cross-project analysis as a permanent vault note |
-| `/memory:distill` | Distill the corpus: consolidate duplicates, resolve contradictions, form cross-project concepts |
-| `/memory:triage` | Inbox-zero triage: auto-resolve perpetual feedback, interactively review the rest, sync to Obsidian |
+Most agent memory systems optimize for *retrieval*: store things, find similar things later. cc-memory optimizes for *understanding*: it detects that "always read config before invoking a tool" and "validate the OG image before posting to social media" are instances of the same structural pattern, despite having nothing in common on the surface.
 
-In addition, the plugin:
-- Runs an automatic sync at the end of every CC session (SessionEnd hook)
-- Detects stale memories and flags them for review (90-day threshold)
-- Prevents duplicate memory creation via entity resolution
-- Auto-detects when Claude produces cross-project analysis and offers to save it
+This is inspired by Hofstadter and Sander's *Surfaces and Essences*, which argues that analogy-making (recognizing structural similarity across different domains) is the core cognitive act. cc-memory uses Claude itself as the analogy engine: the LLM reads your accumulated memories and finds the patterns that connect them.
 
-## Installation
+The result is **concepts**: named abstractions distilled from concrete experiences across your projects. These concepts become part of your working knowledge in every future session.
+
+### What you get that other memory systems don't
+
+| Capability | cc-memory | Typical agent memory (Mem0, Letta, etc.) |
+|------------|-----------|------------------------------------------|
+| Cross-project pattern detection | Concepts formed from memories spanning multiple projects | Memories scoped to single conversations or agents |
+| Structural analogy | Finds deep patterns regardless of surface differences | Embedding similarity (surface-level matching only) |
+| Activation tracking | Knows which memories are actively useful vs. quietly decaying | All memories treated equally |
+| Lifecycle governance | Staleness detection, triage, contradiction resolution | Accumulate-only, no maintenance |
+| Human-readable corpus | Markdown files you can browse, edit, and version | Vector stores or databases you can't inspect |
+| Obsidian integration | Browsable knowledge base with wikilinks and Map of Content | No knowledge browsing layer |
+| No infrastructure | File-based, runs locally, no database or API server | Often requires Redis, Neo4j, or cloud services |
+
+## How It Works
+
+### The knowledge pipeline
+
+```
+  Session memories          Cross-project          Concepts surface
+  accumulate per-project    patterns detected      in future sessions
+  ┌─────────────┐          ┌──────────────┐       ┌─────────────────┐
+  │  Project A   │    ┌───>│              │       │ ## Knowledge     │
+  │  - feedback  │    │    │   /memory:   │       │ - verify-before- │
+  │  - project   │────┘    │   distill    │──────>│   act            │
+  │  - user      │         │              │       │ - search-before- │
+  ├─────────────┤    ┌───>│  (analogy    │       │   create         │
+  │  Project B   │    │    │   engine)    │       │ - authentic-     │
+  │  - feedback  │────┘    │              │       │   voice          │
+  │  - reference │         └──────────────┘       └─────────────────┘
+  ├─────────────┤                                  Written to each
+  │  Project C   │────┘                            project's MEMORY.md
+  │  - feedback  │
+  └─────────────┘
+
+  SessionEnd hook           Periodic distillation   Auto-surfaced at
+  syncs + tracks            (manual or suggested)   session start
+  activation
+```
+
+**Step 1: Memories accumulate.** Claude Code writes memories during sessions: your preferences, architectural decisions, project context, reference links. These are markdown files with YAML frontmatter, stored per-project under `~/.claude/projects/`.
+
+**Step 2: The sync hook runs.** At every session end, the plugin syncs changed memories to your Obsidian vault, tracks which memories were actively used (activation tracking), detects stale memories, and updates knowledge indexes.
+
+**Step 3: Distillation finds patterns.** When you run `/memory:distill`, Claude reads the full memory corpus across all projects and looks for structural patterns. "Always verify state before acting" appears in 7 projects as different concrete rules. Claude recognizes the shared structure and creates a concept: `verify-before-act`.
+
+**Step 4: Knowledge surfaces in sessions.** Each project's MEMORY.md gets a `## Knowledge` section listing the concepts relevant to that project. When Claude starts a session, it sees these entries and can read the full concept file when the situation matches. Your Go project and your Python project both benefit from `search-before-create` without you ever mentioning it again.
+
+### Real concepts from real usage
+
+These are actual concepts that cc-memory distilled from 60+ memories across 10 projects:
+
+| Concept | What it captures | Projects contributing |
+|---------|-----------------|----------------------|
+| `verify-before-act` | Always read current state before acting; never assume defaults | 7 projects |
+| `search-before-create` | Search for existing entities before creating new ones | 4 projects |
+| `authentic-voice` | Write naturally, prioritize quality over detector evasion | 4 projects |
+| `respect-user-state` | Never auto-modify user-controlled state without permission | 5 projects |
+| `pipeline-discipline` | Execute multi-step workflows completely, don't shortcut | 3 projects |
+
+Each concept file tracks its member memories with distance labels (core, related, peripheral) and evolves across distillation runs as new memories join or old ones lose relevance.
+
+### Activation tracking
+
+Not all memories are equally useful. cc-memory tracks how often each memory is referenced across sessions:
+
+- `referenced-count`: cumulative sessions where this memory was in working context
+- `last-referenced`: date of the most recent session
+
+This data feeds three systems:
+
+1. **Smart staleness detection**: A memory referenced 15 times in the last month is never flagged as stale, even if it's a year old. A memory never referenced since creation gets flagged after 60 days instead of 90.
+2. **Distillation prioritization**: Highly-activated memories across 3+ projects are flagged as priority concept candidates before the full corpus scan.
+3. **Triage context**: When reviewing questioned memories, activation data helps you decide instantly: "referenced 12 times, keep" vs. "never referenced, delete."
+
+## Getting Started
+
+### Installation
 
 ```bash
+git clone <repo-url> ~/Development/context-engineering/cc-memory
 cd ~/Development/context-engineering/cc-memory
 make install
 ```
 
-This does three things:
-1. Registers the marketplace and installs the plugin
-2. Adds the SessionEnd sync hook to `~/.claude/settings.json`
-3. Prints a reminder about post-install cleanup
+This registers the plugin marketplace, installs the plugin, and adds the SessionEnd sync hook to `~/.claude/settings.json`.
 
-### Post-Install Cleanup
+### Post-install cleanup
 
-The plugin's `CLAUDE.md` replaces three sections that previously lived in your global `~/.claude/CLAUDE.md`. After installing, remove these sections from `~/.claude/CLAUDE.md`:
+The plugin replaces three sections that previously lived in your global `~/.claude/CLAUDE.md`. After installing, remove these from `~/.claude/CLAUDE.md`:
 
-- **Memory Lifecycle Awareness** (the status FSM and last-validated instructions)
-- **Cross-Project Insights** (the auto-detection trigger and insight format)
-- **Entity Resolution for Memories** (the search-before-create flow)
+- **Memory Lifecycle Awareness** (status FSM and last-validated instructions)
+- **Cross-Project Insights** (auto-detection trigger and insight format)
+- **Entity Resolution for Memories** (search-before-create flow)
 
-The plugin injects these instructions automatically when loaded. Keeping both copies would create duplicate, potentially conflicting guidance.
+The plugin injects these instructions automatically.
 
 ### Verify
 
@@ -49,241 +114,165 @@ make check-hook    # Confirm the SessionEnd hook is registered
 make validate      # Validate plugin manifests
 ```
 
-In a new CC session, run `/memory:lint` to confirm the plugin is loaded and working.
+In a new CC session, run `/memory:lint` to confirm the plugin is loaded.
 
 ## Commands
 
+| Command | What it does |
+|---------|-------------|
+| `/memory:sync` | Sync CC memories to your Obsidian vault on demand |
+| `/memory:lint` | Semantic health check: find contradictions, orphans, and gaps |
+| `/memory:insight` | File a cross-project analysis as a permanent vault note |
+| `/memory:distill` | Consolidate duplicates, resolve contradictions, form cross-project concepts |
+| `/memory:triage` | Inbox-zero triage: auto-resolve perpetual feedback, interactively review the rest |
+
 ### /memory:sync
 
-Manually trigger a full sync cycle. Normally the sync runs automatically at session end, but you can invoke it directly after bulk edits or to verify the pipeline.
+Manually trigger a full sync cycle. Normally runs automatically at session end.
 
 ```
-/memory:sync            # Incremental sync (only files changed since last run)
-/memory:sync --force    # Full sync (reprocess all files)
+/memory:sync            # Incremental (only changed files)
+/memory:sync --force    # Full sync (reprocess everything)
 ```
 
-The sync pipeline:
-1. Scans `~/.claude/projects/*/memory/*.md` for changed files
-2. Transforms CC frontmatter to Obsidian format (renames `type` to `memory-type`, adds `project` and `tags`)
-3. Scans the vault for existing notes and injects `[[wikilinks]]` where names match
-4. Generates or updates the Map of Content (MOC) index
-5. Runs staleness detection and flags old memories
+The sync pipeline: scan for changes, transform frontmatter, inject wikilinks, generate the Map of Content, track activation, run staleness detection.
 
 ### /memory:lint
 
-Semantic health check across all CC memories. Reads from the authoritative CC source (`~/.claude/projects/*/memory/`), not the synced Obsidian copies.
+Semantic health check across all CC memories.
 
 ```
 /memory:lint
 ```
 
-The lint detects three types of issues:
+Detects three types of issues:
 
-**Contradictions**: Two memories that make opposing claims about the same subject. For example, "prefer bundled PRs for refactors" in one project and "always split into small PRs" in another. The report links both files and suggests resolution: scope the memories (add context about when each applies), retire one, or merge into a nuanced rule.
+- **Contradictions**: Two memories making opposing claims (e.g., "prefer bundled PRs" vs. "always split into small PRs"). Suggests scoping, merging, or retiring.
+- **Orphans**: Memories with no connections to others. Suggests connecting or verifying relevance.
+- **Gaps**: Topics referenced in multiple memories that lack a consolidating memory.
 
-**Orphans**: Memories with no connections to other memories in either direction. Completely isolated in the memory graph. The report suggests connecting them, verifying they're still relevant, or retiring them.
-
-**Gaps**: Topics referenced across multiple memories that lack a dedicated consolidating memory. If "Kubernetes" appears in four different project memories but no memory captures your overall Kubernetes approach, that's a gap.
-
-The report presents recommendations but never modifies files without your explicit confirmation.
+Reports but never modifies without your confirmation.
 
 ### /memory:insight
 
-File the most recent cross-project analysis from the current session as a permanent note in the Obsidian vault.
+File a cross-project analysis as a permanent note.
 
 ```
-/memory:insight                     # Auto-detect title from content
+/memory:insight                     # Auto-detect title
 /memory:insight testing patterns    # Use provided title
 ```
 
-The insight is saved to `~/Obsidian/ro14nd/Claude-Memory/insights/` with frontmatter linking back to the source projects. It appears in the MOC under an "Insights" section.
-
-This is the manual trigger. The plugin also auto-detects when Claude produces cross-project analysis and offers to save it (see Auto-Detection below).
+The plugin also auto-detects when Claude produces cross-project analysis and offers to save it. The trigger: Claude must draw on stored memories from 2+ project directories, not just mention technologies.
 
 ### /memory:distill
 
-Two-phase distillation of the memory corpus. Phase 1 consolidates the corpus by merging duplicates, resolving contradictions, and compressing verbose entries. Phase 2 forms Hofstadter-inspired concepts from cross-project structural patterns.
+Two-phase corpus distillation.
 
 ```
-/memory:distill                    # Full corpus distillation
-/memory:distill kubernetes         # Focus on a specific topic
+/memory:distill                    # Full corpus
+/memory:distill kubernetes         # Focus on a topic
 ```
 
-**Phase 1 (Consolidation)** scans all active memories across projects. Duplicates are merged automatically (richer description wins, the duplicate is marked as `revised`). Contradictions are presented one at a time for your resolution. Verbose entries are compressed while preserving essential meaning.
+**Phase 1 (Consolidation)**: Merge duplicates, resolve contradictions, compress verbose entries.
 
-**Phase 2 (Concept Formation)** analyzes the consolidated corpus for structural patterns recurring across 2+ projects with 3+ supporting memories. Each pattern becomes a concept file stored in the Obsidian vault under `concepts/`. Concepts track their source memories with distance labels (core, related, peripheral) and evolve across distillation runs.
+**Phase 2 (Concept Formation)**: Scan the consolidated corpus for structural patterns recurring across 2+ projects with 3+ supporting memories. High-activation memories (referenced 5+ times across 3+ projects) are evaluated first. Each pattern becomes a concept file in the Obsidian vault.
 
-**Automatic suggestion**: When the sync hook detects 20+ new memories since the last distillation, it adds a suggestion line to `~/.claude/MEMORY.md`. Running distillation removes the suggestion.
+The sync hook suggests distillation when 20+ new memories have accumulated since the last run.
 
-**Knowledge surfacing**: After concept formation, distillation writes a `## Knowledge` section to each relevant project's MEMORY.md. This surfaces concepts and insights in future CC sessions without bloating the global CLAUDE.md. See [Knowledge Surfacing](#knowledge-surfacing) below.
+### /memory:triage
 
-## How It Works
+Inbox-zero workflow for questioned memories.
 
-### Automatic Sync (SessionEnd Hook)
+**Pass 1 (automatic)**: Auto-revalidate perpetual feedback (timeless behavioral guidance like "use podman instead of docker"). These don't expire by age.
 
-Every time a CC session ends, the plugin's sync script runs automatically. It finds memory files that changed since the last sync, transforms them into Obsidian-compatible markdown, and writes them to the vault. A fresh session in a different project will see those changes reflected in the vault immediately.
+**Pass 2 (interactive)**: Present remaining questioned memories one at a time. For each: name, project, description, questioned-reason, and a preview. You choose: keep (revalidate), delete, or show full body first.
 
-The sync is incremental. Only files newer than the `.last-sync` marker get processed. A full sync of ~60 files takes about 2 seconds. The script uses atomic locking (mkdir-based, 60-second timeout) to prevent concurrent syncs from colliding.
+Auto-syncs to Obsidian after completing.
 
-### Belief Lifecycle
-
-Every memory carries a `status` field in its frontmatter. Four states exist:
+## The Memory Lifecycle
 
 ```
 active --> questioned --> active (re-validated)
-                     \-> revised (superseded by another memory)
-                     \-> retired (no longer relevant)
+                     \-> deleted (no longer relevant)
 ```
 
-- **active**: Normal state. Claude uses this memory without caveats.
-- **questioned**: Flagged for review. Claude still sees this memory but mentions it needs verification. If the content is still accurate, Claude updates the status back to `active` and sets `last-validated` to today.
-- **revised**: Superseded by another memory. The `superseded-by` field points to the replacement. Claude follows the link instead of using this memory.
-- **retired**: No longer relevant. Claude skips it entirely.
+- **active**: Claude uses this memory normally.
+- **questioned**: Flagged for review. Claude mentions it needs verification.
 
-Without lifecycle management, old memories persist indefinitely. A preference recorded during early project exploration might not apply after the project matures. A feedback memory might be superseded by newer, contradictory feedback. The lifecycle prevents Claude from acting on stale or outdated knowledge.
+Dead memories are deleted, not archived with a status flag. The Obsidian sync preserves historical copies.
 
-**Automated staleness detection** runs during every sync, using both age and activation data:
-- **Active protection**: Memories referenced within the last 30 days are never flagged, regardless of age
-- **Inactive flagging**: Memories with zero references are flagged at 60 days (tighter than the standard threshold)
-- **Standard age threshold**: Memories with some references but old `last-validated` are flagged at 90 days
-- **Legacy fallback**: Memories without activation data use the standard 90-day age-only threshold
-- Projects with no CC sessions in 60 days get all their memories flagged as `questioned` with `questioned-reason: project-inactive`
+**Automated staleness detection** runs at every session end:
 
-You can review flagged memories in Obsidian via the `Review-Needed.base` view (see Obsidian Integration below).
+| Condition | Threshold | Action |
+|-----------|-----------|--------|
+| Referenced within 30 days | Protected | Never flagged |
+| Zero references, no activation data | 60 days | Flagged as `questioned (inactive)` |
+| Has references but old `last-validated` | 90 days | Flagged as `questioned (age)` |
+| No activation data (legacy memory) | 90 days | Flagged as `questioned (age)` |
+| Project has no sessions | 60 days | All memories flagged `questioned (project-inactive)` |
 
-### Activation Tracking
+### Entity resolution
 
-The sync hook tracks memory usage across sessions. Each memory file gains two optional frontmatter fields:
+Before creating a new memory, Claude searches existing memories to avoid duplicates:
 
-- `referenced-count`: How many sessions this memory was in working context (cumulative integer)
-- `last-referenced`: Date of the most recent session where this memory was available (YYYY-MM-DD)
+1. **Keyword search**: Scan frontmatter `name` and `description` fields in the project and cross-project
+2. **Semantic comparison**: Read the top 3 candidates and compare with the proposed memory
+3. **Decision**: No match creates new; strong match offers update; partial match explains the difference
 
-These fields are updated automatically during the SessionEnd sync. When a session runs in a project, all memories in that project's memory directory are considered "referenced" for that session (they were available in Claude's context via MEMORY.md).
+## Knowledge Surfacing
 
-Activation data feeds three systems:
-1. **Staleness detection**: Active memories are protected; unused ones are flagged earlier
-2. **Distillation**: Highly-activated memories across multiple projects are prioritized as concept candidates
-3. **Triage**: Activation context helps decide whether to keep or delete questioned memories
+Concepts and insights live in the Obsidian vault. To make them available in CC sessions, the plugin writes a `## Knowledge` section to each project's MEMORY.md:
 
-### Entity Resolution
-
-When Claude creates a new memory, it searches existing memories first to avoid duplicates. The search follows a two-phase flow:
-
-**Phase 1 (keyword search)**: Search frontmatter `name` and `description` fields using `rg` in the current project's memory directory, then cross-project in the Obsidian vault.
-
-**Phase 2 (semantic comparison)**: For the top 3 candidates from Phase 1, read the body and compare semantically with the proposed new memory.
-
-**What happens next depends on the match quality:**
-- No matches: create the new memory normally
-- Strong match (same topic, same scope): offer to update the existing memory instead
-- Partial match (same broad topic, different aspect): mention the related memory, explain why creating a new one
-- Multiple candidates: present them and let you decide
-
-This prevents the corpus from filling up with overlapping memories that say slightly different things about the same topic.
-
-### Knowledge Surfacing
-
-Concepts and insights created by distillation live in the Obsidian vault, which CC doesn't auto-load. To bridge this gap, the plugin writes a `## Knowledge` section to each project's MEMORY.md with one-line entries pointing to relevant knowledge files.
-
-```
+```markdown
 ## Knowledge
-- [verify-before-act](/Users/you/Obsidian/vault/Claude-Memory/concepts/verify-before-act.md) — always read current state before acting
-- [testing-patterns](/Users/you/Obsidian/vault/Claude-Memory/insights/insight-testing-patterns.md) — cross-project testing comparison
+- [verify-before-act](~/Obsidian/.../concepts/verify-before-act.md) — Read current state before acting; 10 members from 7 projects
+- [search-before-create](~/Obsidian/.../concepts/search-before-create.md) — Search for existing entities before creating new ones; 4 members
 ```
 
-Each entry is one line: name, absolute path, and one-line description. Claude sees these entries when starting a session and can read the full knowledge file on demand when the situation matches.
+Each entry is one line. Claude sees these at session start and reads the full file when the situation matches.
 
-**When entries are written:**
-- After `/memory:distill` completes (Phase 3 refreshes all indexes)
-- On every SessionEnd hook run (keeps entries current between distillation runs)
-
-**Project-relevance filtering**: A knowledge entry only appears in a project's MEMORY.md if that project has memories listed in the knowledge file's membership (concepts) or source-projects (insights). A project with no participation in any concept or insight gets no Knowledge section.
-
-**Knowledge types are unified**: Concepts, insights, and future beliefs all appear in the same `## Knowledge` section. The type is distinguished by the knowledge file's frontmatter (`type: concept|insight|belief`), not by the index.
-
-### Cross-Project Insight Auto-Detection
-
-When Claude produces a response that draws on stored knowledge from two or more CC project directories, it offers to save the analysis as a permanent insight note. This captures cross-project synthesis before it vanishes with the session.
-
-The trigger condition is specific: Claude must actually draw on project-specific memories, not just mention technologies or project names. Simply saying "Kubernetes and Go" doesn't trigger it. Comparing how you handle testing in your Go project vs. your Python project, using stored memories from both, does.
-
-When triggered, Claude describes what would be filed (one sentence) and asks for confirmation. On acceptance, it writes the insight note with structured sections: Key Findings, Source Projects, and the original trigger prompt.
-
-## Use Cases
-
-### A new session picks up preferences from past sessions
-
-You tell Claude "use podman instead of docker" during a session in project A. Claude saves a feedback memory. Two weeks later, you start a session in project B. Claude reads the memory and uses podman without being told again.
-
-With lifecycle management, if you later switch back to docker for a specific project, you can scope the memory or retire it. Without the plugin, the old preference would persist invisibly.
-
-### Cross-project patterns surface automatically
-
-You're working on a testing strategy in project C. Claude's analysis references testing preferences from project A and architectural patterns from project B. The plugin detects the cross-project nature and offers to file the synthesis as an insight. Next month, when you start a new project, that insight is available in the vault for Claude to reference.
-
-### Stale memories get flagged and reviewed
-
-A memory from 6 months ago says "the CI pipeline uses Jenkins." Since then, you migrated to GitHub Actions but never updated the memory. The staleness detector flags it as `questioned` after 90 days. When you open the `Review-Needed.base` view in Obsidian, it shows up with a "Days Stale" column. You can retire it, update it, or confirm it's still valid.
-
-### Insights compound across sessions
-
-In January, you filed an insight comparing error handling patterns across three Go projects. In March, you're designing error handling for a new project. Claude finds the insight via the `Claude-Memory/insights/` directory and uses it as a starting point, building on analysis that would otherwise have been lost.
-
-### Lint catches contradictions before they cause confusion
-
-Over months of work, you've accumulated 60+ memories across 40 projects. Two feedback memories conflict: one says "prefer single bundled PRs" and another says "always split into small PRs." Running `/memory:lint` catches this, links both files, and suggests scoping each to its applicable context.
+**Project-relevance filtering**: A concept only appears in a project's MEMORY.md if that project has memories in the concept's membership list. No participation, no Knowledge section.
 
 ## Obsidian Integration
 
-The sync pipeline writes to an Obsidian vault, producing a browsable knowledge base from CC memories.
+The sync pipeline produces a browsable knowledge base in your Obsidian vault.
 
-### Vault Structure
+### Vault structure
 
 ```
-~/Obsidian/ro14nd/Claude-Memory/
-├── MOC-Claude-Memory.md       # Map of Content (auto-generated index)
-├── Review-Needed.base         # Obsidian Base view for questioned memories
-├── concepts/                  # Distilled cross-project concepts
+~/Obsidian/vault/Claude-Memory/
+├── MOC-Claude-Memory.md       # Map of Content (auto-generated)
+├── Review-Needed.base         # Base view for questioned memories
+├── concepts/                  # Cross-project structural patterns
+│   ├── verify-before-act.md
 │   ├── search-before-create.md
-│   └── fail-fast-validate-early.md
-├── insights/                  # Cross-project insight notes
-│   ├── insight-testing-patterns.md
-│   └── insight-error-handling.md
-├── project-a/                 # Memories from project A
-│   ├── feedback-testing.md
-│   └── project-architecture.md
-├── project-b/                 # Memories from project B
-│   └── user-role.md
+│   └── authentic-voice.md
+├── insights/                  # Point-in-time cross-project analyses
+│   └── insight-testing-patterns.md
+├── project-a/                 # Synced memories from project A
+├── project-b/                 # Synced memories from project B
 └── ...
 ```
 
-### Map of Content (MOC)
-
-The MOC is regenerated on every sync. It lists all memories grouped by project, with badges showing memory type (`[feedback]`, `[project]`, `[user]`, `[reference]`) and status indicators for non-active memories (`[questioned]`, `[retired]`). Each entry links to the memory note via wikilink.
-
-### Review-Needed.base
-
-An Obsidian Base view that filters on `status = questioned` and `tags contains claude-memory`. Shows a table with columns: file name, project, type, description, questioned-reason, last-validated, and a formula-computed "Days Stale" column. Open this view to triage flagged memories.
-
-### Wikilinks
-
-During sync, the plugin scans the vault for existing note filenames in configured directories (`04-Zettelkasten/permanent`, `01-Projects`). When a memory mentions a term that matches an existing note name, it injects a `[[wikilink]]`. This connects memories to your broader knowledge graph without manual linking.
+- **MOC**: Auto-regenerated index with type badges and status indicators, linking via wikilinks
+- **Review-Needed.base**: Table view filtering on `status = questioned` with a "Days Stale" formula column
+- **Wikilinks**: During sync, the plugin injects `[[wikilinks]]` where memory content matches existing vault notes
 
 ## Configuration
 
-### Environment Variables
+### Environment variables
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `OBSIDIAN_VAULT` | `~/Obsidian/ro14nd` | Path to Obsidian vault |
-| `MEMORY_OUTPUT_DIR` | `Claude-Memory` | Subdirectory within vault for synced memories |
-| `MEMORY_SYNC_FORCE` | unset | Set to `1` to force full sync (ignore `.last-sync`) |
-| `STALENESS_INACTIVE_NO_REFS_DAYS` | `60` | Days before flagging memories with zero references |
+| `MEMORY_OUTPUT_DIR` | `Claude-Memory` | Subdirectory within vault |
+| `MEMORY_SYNC_FORCE` | unset | Set to `1` for full sync |
+| `STALENESS_INACTIVE_NO_REFS_DAYS` | `60` | Days before flagging zero-reference memories |
 | `STALENESS_ACTIVE_PROTECTION_DAYS` | `30` | Days of recent reference that protect from staleness |
 
-### Config File
+### Config file
 
-`memory/knowledge/config.yaml` contains defaults:
+`memory/knowledge/config.yaml`:
 
 ```yaml
 vault_path: ~/Obsidian/ro14nd
@@ -308,89 +297,43 @@ Environment variables override config file values.
 
 ## Troubleshooting
 
-### The SessionEnd hook keeps getting dropped
-
-This is a known issue. Other tools or plugin reinstalls can overwrite `~/.claude/settings.json` and remove the hook entry. Check and re-register:
+### SessionEnd hook not running
 
 ```bash
-# Check if the hook is registered
-make check-hook
-
-# Re-register if missing
-bash scripts/ensure-hook.sh
+make check-hook           # Verify registration
+bash scripts/ensure-hook.sh  # Re-register (idempotent)
 ```
-
-The `ensure-hook.sh` script is idempotent. It checks for the existing entry before adding, and updates the path if it finds the old location (`~/.claude/hooks/`).
 
 ### Manual sync after hook failure
 
-If the hook didn't run (session crashed, hook was missing), sync manually:
-
-```bash
-# From anywhere:
-~/.claude/hooks/sync-memory-to-obsidian.sh
-
-# Or from the plugin project:
-make check-hook && /memory:sync
+```
+/memory:sync              # From any CC session
+/memory:sync --force      # Full reprocess
 ```
 
 ### Plugin not loading
 
-Verify the plugin is installed and the marketplace is registered:
-
 ```bash
-claude plugin list              # Should show memory@memory-plugin-development
-make validate                   # Should pass both marketplace and plugin validation
-```
-
-If missing, reinstall:
-
-```bash
-make reinstall
-```
-
-### Sync produces no output
-
-Check the `.last-sync` marker. If it's newer than all memory files, the incremental sync has nothing to process. Force a full sync:
-
-```
-/memory:sync --force
+claude plugin list        # Should show memory@memory-plugin-development
+make reinstall            # Full reinstall
 ```
 
 ## Architecture
 
-### What lives where
-
 | Component | Location | Purpose |
 |-----------|----------|---------|
-| Plugin manifests | `memory/.claude-plugin/plugin.json` | Plugin metadata for CC |
-| Marketplace | `.claude-plugin/marketplace.json` | Local development marketplace |
-| Plugin instructions | `CLAUDE.md` (project root) | Auto-injected into CC sessions |
-| Sync script | `memory/scripts/sync-memory-to-obsidian.sh` | The sync pipeline (811 lines bash) |
-| Sync skill | `memory/skills/sync/SKILL.md` | Skill wrapper for manual sync |
-| Lint skill | `memory/skills/lint/SKILL.md` | Semantic health check logic |
-| Insight skill | `memory/skills/insight/SKILL.md` | Insight filing logic |
+| Sync script | `memory/scripts/sync-memory-to-obsidian.sh` | SessionEnd hook: sync, activation tracking, staleness detection |
 | Distill skill | `memory/skills/distill/SKILL.md` | Two-phase corpus distillation and concept formation |
-| Hook scripts | `scripts/ensure-hook.sh`, `scripts/check-hook.sh` | Hook registration and verification |
+| Lint skill | `memory/skills/lint/SKILL.md` | Semantic health check |
+| Triage skill | `memory/skills/triage/SKILL.md` | Inbox-zero triage workflow |
+| Insight skill | `memory/skills/insight/SKILL.md` | Cross-project insight filing |
+| Sync skill | `memory/skills/sync/SKILL.md` | Manual sync wrapper |
 | Config | `memory/knowledge/config.yaml` | Default configuration |
+| Plugin manifest | `memory/.claude-plugin/plugin.json` | Plugin metadata for CC |
 
-### Migration from standalone pieces
+### Theoretical foundations
 
-This plugin consolidates code that previously lived in three places:
-
-| Before | After | What moved |
-|--------|-------|------------|
-| `~/.claude/hooks/sync-memory-to-obsidian.sh` | `memory/scripts/sync-memory-to-obsidian.sh` | Sync pipeline + staleness detection |
-| `~/.claude/commands/memory-lint.md` | `memory/skills/lint/SKILL.md` | Lint skill |
-| `~/.claude/commands/file-insight.md` | `memory/skills/insight/SKILL.md` | Insight skill |
-| Three sections in `~/.claude/CLAUDE.md` | `CLAUDE.md` (plugin root) | Lifecycle, insights, entity resolution instructions |
-
-After validating the plugin works, remove the old standalone files. The `make install` output reminds you which sections to remove from `~/.claude/CLAUDE.md`.
-
-### Design history
-
-- **Spec 003** (memory sync): Built the original SessionEnd hook
-- **Spec 004** (belief lifecycle): Added status fields, staleness detection, Review-Needed.base
-- **Spec 005** (memory wiki patterns): Defined insights, lint, and entity resolution
-- **Brainstorm 12** (cc-memory plugin): Decided to consolidate into a plugin
-- **Brainstorm 11** (LLM wiki patterns): Inspired by Karpathy's LLM Wiki and the Ars Contexta plugin
+- Hofstadter & Sander, *Surfaces and Essences: Analogy as the Fuel and Fire of Thinking* (2013): Concept formation through structural analogy
+- CoALA: Cognitive Architectures for Language Agents (Princeton, 2023): Working/episodic/semantic/procedural memory taxonomy
+- semantic-memory (ACT-R activation model): Inspiration for activation tracking
+- MemOS (MemCube metadata model): Inspiration for provenance tracking
