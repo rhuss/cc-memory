@@ -82,13 +82,13 @@ As a cc-memory user, I want each memory to record which session created it, so t
 
 ### Functional Requirements
 
-- **FR-001**: The sync hook MUST detect which memories were referenced during a session by analyzing the session transcript or MEMORY.md access patterns.
+- **FR-001**: The sync hook MUST detect which memories were referenced during a session using two sources: (1) checking which memory names appear in the project's MEMORY.md Knowledge section, and (2) scanning the session transcript for Read tool calls that accessed memory files.
 - **FR-002**: The sync hook MUST update `referenced-count` (cumulative integer) and `last-referenced` (YYYY-MM-DD date) in the frontmatter of each referenced memory.
 - **FR-003**: New frontmatter fields MUST be optional and backward compatible. Memories without activation fields MUST continue to work with all existing commands.
 - **FR-004**: The staleness detector MUST compute an activation score combining recency (`last-referenced`) and frequency (`referenced-count`) to supplement the existing age-based threshold.
 - **FR-005**: The staleness detector MUST fall back to age-only logic for memories that lack activation fields.
 - **FR-006**: The staleness detector MUST NOT flag a memory as stale if its activation score indicates recent active use, regardless of the `last-validated` age.
-- **FR-007**: The staleness detector MUST flag memories with zero references (or no activation data) more aggressively than the current 90-day age threshold.
+- **FR-007**: The staleness detector MUST flag memories with zero references (referenced-count is 0 or absent) at a 60-day threshold instead of the current 90-day age threshold.
 - **FR-008**: The distill skill MUST read activation data when prioritizing memories for concept candidate detection.
 - **FR-009**: The distill skill MUST highlight memories referenced across 3+ distinct projects as high-priority concept candidates.
 - **FR-010**: Session provenance MUST be preserved using the existing `originSessionId` metadata field (already present in CC-created memories).
@@ -108,6 +108,14 @@ As a cc-memory user, I want each memory to record which session created it, so t
 - **SC-003**: After 3+ sync runs across different projects, the distill command identifies cross-project concept candidates using activation data.
 - **SC-004**: All existing memories (without activation fields) continue to work without any manual migration or modification.
 - **SC-005**: The sync hook's activation tracking adds less than 2 seconds of overhead per session end.
+
+## Clarifications
+
+### Session 2026-06-26
+
+- Q: How should the sync hook detect which memories were referenced during a session? → A: Two-source detection: (1) check which memory names appear in the project's MEMORY.md Knowledge section (loaded at session start), and (2) scan the session transcript for Read tool calls that accessed memory files. MEMORY.md-based detection is the primary signal; transcript scanning is supplementary.
+- Q: What constitutes a "reference" to a memory? → A: A memory is referenced if its name appears in the project's MEMORY.md Knowledge section (indicating it was available in working context) or if the memory file was explicitly read during the session (detectable via Read tool entries in the transcript).
+- Q: What is the specific threshold for flagging inactive memories more aggressively (FR-007)? → A: 60 days for memories with zero references (referenced-count is 0 or absent), compared to the existing 90-day threshold for age-only staleness.
 
 ## Assumptions
 
