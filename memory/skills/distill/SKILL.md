@@ -93,14 +93,19 @@ Present each contradiction **one at a time** to the user. For each contradiction
    - Project name, file path, type, status
    - Full body content of each memory
 2. Explain the specific contradiction
-3. Offer resolution options:
+3. **Before offering standard resolution**, ask whether a higher-level concept could reconcile both positions:
+   - Suggest a concept name and pattern that would encompass both memories as valid instances
+   - Example: memories "prefer small PRs" and "bundle related changes" could reconcile as concept "scope-PRs-by-coherence" with pattern "scope PRs by logical coherence, not arbitrary size limits"
+   - If the user accepts the reconciliation: create a new concept file with both memories as core members and the reconciliation as the pattern description. The contradiction is resolved by the concept (both memories are valid in different contexts). Skip the standard resolution options.
+   - If the user declines: proceed to standard resolution options below
+4. Offer standard resolution options:
    - **Scope**: Add context to each memory clarifying when it applies (e.g., "this applies to Go projects" vs "this applies to Python projects")
    - **Delete one**: Delete the outdated memory file
    - **Merge**: Combine into a single nuanced memory
    - **Skip**: Leave both as-is for now
-4. Wait for the user's choice before presenting the next contradiction
-5. Apply the chosen resolution immediately
-6. Record the resolution (or skip) in the report
+5. Wait for the user's choice before presenting the next contradiction
+6. Apply the chosen resolution immediately
+7. Record the resolution (or skip) in the report, including whether a reconciling concept was offered and accepted/declined
 
 ### Step 1.7: Compress Verbose Entries
 
@@ -183,6 +188,9 @@ created: {today YYYY-MM-DD}
 last-distilled: {today YYYY-MM-DD}
 source-count: {number of distinct source memories}
 membership-count: {total members across all distance levels}
+specializes: []
+generalizes: []
+tensions: []
 ---
 
 ## Pattern
@@ -221,24 +229,65 @@ For each source memory in a concept, classify its distance:
 - **Related**: Shares the pattern with variations. The pattern is present but not the primary focus.
 - **Peripheral**: Surface-level similarity only. Uses similar words but the underlying pattern is different.
 
-### Step 2.5: Detect Concept Relationships
+### Step 2.5: Detect Concept Hierarchies
 
-Identify structural similarities between concepts. Two concepts are related when:
-- They share source memories (overlap in membership)
-- They address complementary aspects of a larger pattern
-- One is a specialization or generalization of the other
+After concepts are formed/updated, compare each pair for hierarchy signals:
 
-Create `[[wikilinks]]` between related concepts with context annotations describing when the relationship is strong.
+1. **Explicit prose**: Scan the Related Concepts section for phrases like "a specialization of X", "a narrower form of X", "generalizes Y"
+2. **Pattern subsumption**: If concept A's pattern is a narrower application of concept B's pattern (e.g., "search before creating" is a specific case of "verify before acting"), A specializes B
+3. **Membership overlap**: If concept A's core members are a strict subset of concept B's membership, A may specialize B
+
+For each detected hierarchy:
+1. Present the relationship to the user with evidence (which signals triggered detection)
+2. **Circular check**: Before accepting, verify the inverse link does not already exist. Reject if accepting would create A specializes B AND B specializes A.
+3. On acceptance: add `specializes: [B]` to concept A's frontmatter AND `generalizes: [A]` to concept B's frontmatter. Both sides must be updated.
+4. On rejection: note in the report and move on
+
+Hierarchy links are always bidirectional: if A specializes B, then B generalizes A.
+
+### Step 2.5b: Detect Tension Edges
+
+After hierarchy detection, identify concept pairs that can conflict in the same context:
+
+1. Find concept pairs sharing 2+ members (from any distance level)
+2. For each pair, evaluate: can their patterns pull in different directions when applied to the same situation?
+3. If tension exists, formulate a one-line boundary description (the context where the conflict arises)
+
+For each detected tension:
+1. Present it to the user: "Concepts X and Y share N members and can conflict when [boundary]. Record this tension?"
+2. On acceptance: add a `tensions` entry to both concept files:
+   ```yaml
+   tensions:
+     - concept: {other-concept-name}
+       boundary: "{one-line conflict description}"
+   ```
+3. On rejection: note in the report
+
+Tension edges are always bidirectional: if A has tension with B, B has tension with A.
 
 ### Step 2.6: Update Existing Concepts
 
 When a detected pattern matches an existing concept:
+
+**Before making changes**, capture the concept's current state:
+- Current `membership-count` (from frontmatter)
+- Current `specializes`, `generalizes`, `tensions` lists (from frontmatter)
+- Current member names (from Membership section)
+
+**Apply updates**:
 1. Update the membership list: add new members, remove members whose source memories were deleted during consolidation
 2. Reclassify existing members if the pattern understanding has deepened
 3. Update `last-distilled` to today's date
 4. Update `source-count` and `membership-count`
-5. Append an entry to the `## Evolution` section:
-   - Date, action (strengthened/weakened/updated), details of what changed
+
+**Track evolution** by comparing old state to new state. Append a timestamped entry to the `## Evolution` section:
+
+- If members were added: `{date}: Added {N} members: {list}. Now {count} members from {project_count} projects.`
+- If members were removed: `{date}: Lost {N} members: {list}. Now {count} members.`
+- If relationships changed: `{date}: Added specializes link to {concept}. Added tension with {concept}: "{boundary}".`
+- If nothing changed: `{date}: Stable (no changes).`
+
+Always append an entry, even for stable concepts. The Evolution section is append-only and provides a complete history of the concept's development across distillation runs.
 
 ### Step 2.7: Detect Concept Merges
 

@@ -992,6 +992,51 @@ build_knowledge_entries() {
         KNOWLEDGE_MAP["$proj"]+="${entry}"$'\n'
       done < <(parse_concept_membership "$cfile")
     done < <(find "$concepts_dir" -maxdepth 1 -name "*.md" -type f 2>/dev/null)
+
+    # Hierarchy-aware relevance: if concept A generalizes concept B,
+    # and A is relevant to project P, then B is also relevant to P.
+    while IFS= read -r cfile; do
+      local cname gen_line
+      cname=$(parse_frontmatter_field "$cfile" "name" || true)
+      [[ -z "$cname" ]] && continue
+
+      # Parse generalizes list from frontmatter
+      local in_gen=false
+      while IFS= read -r line; do
+        if [[ "$line" =~ ^generalizes: ]]; then
+          local inline_val="${line#generalizes:}"
+          inline_val="${inline_val## }"
+          if [[ "$inline_val" == "[]" || -z "$inline_val" ]]; then
+            in_gen=true
+            continue
+          fi
+          break
+        fi
+        if $in_gen; then
+          if [[ "$line" =~ ^[[:space:]]*-[[:space:]]+(.*) ]]; then
+            local child_name="${BASH_REMATCH[1]}"
+            child_name="${child_name## }"
+            child_name="${child_name%% }"
+            local child_file="$concepts_dir/${child_name}.md"
+            if [[ -f "$child_file" ]]; then
+              local child_desc
+              child_desc=$(parse_frontmatter_field "$child_file" "description" || true)
+              local child_entry="- [$child_name]($child_file) — $child_desc"
+              # Add child concept to all projects where parent is relevant
+              for proj in "${!KNOWLEDGE_MAP[@]}"; do
+                if echo "${KNOWLEDGE_MAP[$proj]}" | grep -qF "[$cname]"; then
+                  if ! echo "${KNOWLEDGE_MAP[$proj]}" | grep -qF "[$child_name]"; then
+                    KNOWLEDGE_MAP["$proj"]+="${child_entry}"$'\n'
+                  fi
+                fi
+              done
+            fi
+          else
+            in_gen=false
+          fi
+        fi
+      done < "$cfile"
+    done < <(find "$concepts_dir" -maxdepth 1 -name "*.md" -type f 2>/dev/null)
   fi
 
   if [[ -d "$insights_dir" ]]; then

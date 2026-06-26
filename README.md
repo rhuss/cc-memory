@@ -72,6 +72,18 @@ These are actual concepts that cc-memory distilled from 60+ memories across 10 p
 
 Each concept file tracks its member memories with distance labels (core, related, peripheral) and evolves across distillation runs as new memories join or old ones lose relevance.
 
+### Concept relationships
+
+Concepts don't exist in isolation. The distill skill detects three types of relationships:
+
+**Hierarchies**: `search-before-create` specializes `verify-before-act`. When distill detects that one concept's pattern is a narrower application of another's, it proposes a `specializes`/`generalizes` link. Hierarchy-aware knowledge surfacing means that if a parent concept is relevant to your project, its specializations are automatically surfaced too.
+
+**Tension edges**: `pipeline-discipline` and `respect-user-state` can conflict when a destructive action is part of an automated pipeline. Tensions are recorded with a boundary description so Claude can navigate the trade-off explicitly rather than blindly applying one concept while ignoring the other.
+
+**Evolution tracking**: Every distillation run records how each concept's membership and relationships changed. A concept gaining members across runs is becoming a core principle. One losing members may be splitting into more specific sub-concepts. Stable concepts are marked as such.
+
+**Contradiction as creative signal**: When two memories contradict, distill asks whether a higher-level concept could reconcile both positions before defaulting to simple resolution. This is how new concepts emerge from productive tension, the core mechanism from Hofstadter's analogy-making theory.
+
 ### Activation tracking
 
 Not all memories are equally useful. cc-memory tracks how often each memory is referenced across sessions:
