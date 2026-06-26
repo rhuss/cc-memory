@@ -16,6 +16,10 @@ wikilink_scan_dirs:
 staleness:
   validation_threshold_days: 90
   project_inactivity_days: 60
+  # Memories with zero references are flagged earlier (override: STALENESS_INACTIVE_NO_REFS_DAYS)
+  inactive_no_refs_threshold_days: 60
+  # Memories referenced within this window are protected from staleness (override: STALENESS_ACTIVE_PROTECTION_DAYS)
+  active_protection_days: 30
 
 # Distillation settings
 distillation:

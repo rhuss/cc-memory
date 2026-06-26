@@ -43,6 +43,8 @@ For each file, read frontmatter and body. Parse these frontmatter fields:
 - `name`, `description`, `type` (metadata.type)
 - `status` (default: `active` if absent)
 - `last-validated`, `superseded-by`, `questioned-reason`
+- `referenced-count` (integer, default 0 if absent)
+- `last-referenced` (YYYY-MM-DD date, may be absent)
 
 ### Step 1.2: Filter by Lifecycle
 
@@ -123,9 +125,27 @@ For each verbose memory:
 
 After consolidation, analyze the (now cleaned) corpus for structural patterns that recur across projects.
 
+### Step 2.0: High-Activation Candidate Pre-Scan
+
+Before full pattern detection, identify memories with high activation scores as priority concept candidates:
+
+1. Filter memories with `referenced-count >= 5`
+2. Group these by structural similarity (name, description, body content)
+3. Identify groups that span 3+ distinct project directories
+4. Present these as **high-priority concept candidates** before the full corpus scan
+
+If high-activation candidates are found, report them:
+```
+High-activation concept candidates (referenced 5+ times across 3+ projects):
+- "verify before acting" pattern: 3 memories across projects X, Y, Z (avg referenced-count: 12)
+- "search before creating" pattern: 4 memories across projects A, B, C, D (avg referenced-count: 8)
+```
+
+These candidates should be evaluated first during pattern detection. Memories with zero or low activation are still analyzed but deprioritized.
+
 ### Step 2.1: Pattern Detection
 
-Analyze the consolidated corpus for **structural patterns**: recurring approaches, principles, or heuristics that appear across 2+ projects with 3+ supporting memories.
+Analyze the consolidated corpus for **structural patterns**: recurring approaches, principles, or heuristics that appear across 2+ projects with 3+ supporting memories. Prioritize memories identified as high-activation candidates in Step 2.0.
 
 A structural pattern is NOT:
 - A technology preference (that's a feedback memory)

@@ -142,11 +142,28 @@ active --> questioned --> active (re-validated)
 
 Without lifecycle management, old memories persist indefinitely. A preference recorded during early project exploration might not apply after the project matures. A feedback memory might be superseded by newer, contradictory feedback. The lifecycle prevents Claude from acting on stale or outdated knowledge.
 
-**Automated staleness detection** runs during every sync:
-- Memories with `last-validated` older than 90 days get flagged as `questioned` with `questioned-reason: age`
+**Automated staleness detection** runs during every sync, using both age and activation data:
+- **Active protection**: Memories referenced within the last 30 days are never flagged, regardless of age
+- **Inactive flagging**: Memories with zero references are flagged at 60 days (tighter than the standard threshold)
+- **Standard age threshold**: Memories with some references but old `last-validated` are flagged at 90 days
+- **Legacy fallback**: Memories without activation data use the standard 90-day age-only threshold
 - Projects with no CC sessions in 60 days get all their memories flagged as `questioned` with `questioned-reason: project-inactive`
 
 You can review flagged memories in Obsidian via the `Review-Needed.base` view (see Obsidian Integration below).
+
+### Activation Tracking
+
+The sync hook tracks memory usage across sessions. Each memory file gains two optional frontmatter fields:
+
+- `referenced-count`: How many sessions this memory was in working context (cumulative integer)
+- `last-referenced`: Date of the most recent session where this memory was available (YYYY-MM-DD)
+
+These fields are updated automatically during the SessionEnd sync. When a session runs in a project, all memories in that project's memory directory are considered "referenced" for that session (they were available in Claude's context via MEMORY.md).
+
+Activation data feeds three systems:
+1. **Staleness detection**: Active memories are protected; unused ones are flagged earlier
+2. **Distillation**: Highly-activated memories across multiple projects are prioritized as concept candidates
+3. **Triage**: Activation context helps decide whether to keep or delete questioned memories
 
 ### Entity Resolution
 
@@ -261,6 +278,8 @@ During sync, the plugin scans the vault for existing note filenames in configure
 | `OBSIDIAN_VAULT` | `~/Obsidian/ro14nd` | Path to Obsidian vault |
 | `MEMORY_OUTPUT_DIR` | `Claude-Memory` | Subdirectory within vault for synced memories |
 | `MEMORY_SYNC_FORCE` | unset | Set to `1` to force full sync (ignore `.last-sync`) |
+| `STALENESS_INACTIVE_NO_REFS_DAYS` | `60` | Days before flagging memories with zero references |
+| `STALENESS_ACTIVE_PROTECTION_DAYS` | `30` | Days of recent reference that protect from staleness |
 
 ### Config File
 
@@ -277,6 +296,8 @@ wikilink_scan_dirs:
 staleness:
   validation_threshold_days: 90
   project_inactivity_days: 60
+  inactive_no_refs_threshold_days: 60
+  active_protection_days: 30
 
 distillation:
   suggestion_threshold: 20

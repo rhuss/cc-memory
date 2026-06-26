@@ -13,7 +13,7 @@
 
 **Purpose**: Add configuration entries and prepare the frontmatter update infrastructure
 
-- [ ] T001 Add activation staleness thresholds to `memory/knowledge/config.yaml` (`inactive_no_refs_threshold_days: 60`, `active_protection_days: 30`)
+- [x] T001 Add activation staleness thresholds to `memory/knowledge/config.yaml` (`inactive_no_refs_threshold_days: 60`, `active_protection_days: 30`)
 
 ---
 
@@ -21,7 +21,7 @@
 
 **Purpose**: Core function to update activation fields in memory frontmatter, used by all user stories
 
-- [ ] T002 Add `update_activation_fields()` function to `memory/scripts/sync-memory-to-obsidian.sh` that uses awk to add or update `referenced-count` and `last-referenced` fields in a memory file's frontmatter, preserving all other fields unchanged
+- [x] T002 Add `update_activation_fields()` function to `memory/scripts/sync-memory-to-obsidian.sh` that uses awk to add or update `referenced-count` and `last-referenced` fields in a memory file's frontmatter, preserving all other fields unchanged
 
 **Checkpoint**: Activation field update infrastructure ready
 
@@ -33,10 +33,10 @@
 
 **Independent Test**: Run a session in a project that has memories, then verify `referenced-count` and `last-referenced` appear in those memory files after the sync hook runs
 
-- [ ] T003 [US1] Add `track_activation()` function to `memory/scripts/sync-memory-to-obsidian.sh` that identifies which project the current session ran in by scanning all project memory directories, marks all memories in each active project directory as "referenced" for this session (the simplified v1 approach from research.md R4), and calls `update_activation_fields()` for each
-- [ ] T004 [US1] Add `detect_active_projects()` helper function to `memory/scripts/sync-memory-to-obsidian.sh` that determines which projects had sessions since last sync by comparing memory file modification times against the `.last-sync` timestamp
-- [ ] T005 [US1] Call `track_activation()` from `main()` in `memory/scripts/sync-memory-to-obsidian.sh`, after `find_changed_files()` but before `sync_file()` loop, so activation fields are updated before files are synced to Obsidian
-- [ ] T006 [US1] Update `parse_frontmatter()` (around line 230) in `memory/scripts/sync-memory-to-obsidian.sh` to read and pass through `referenced-count` and `last-referenced` fields during sync to Obsidian
+- [x] T003 [US1] Add `track_activation()` function to `memory/scripts/sync-memory-to-obsidian.sh` that identifies which project the current session ran in by scanning all project memory directories, marks all memories in each active project directory as "referenced" for this session (the simplified v1 approach from research.md R4), and calls `update_activation_fields()` for each
+- [x] T004 [US1] Add `detect_active_projects()` helper function to `memory/scripts/sync-memory-to-obsidian.sh` that determines which projects had sessions since last sync by comparing memory file modification times against the `.last-sync` timestamp
+- [x] T005 [US1] Call `track_activation()` from `main()` in `memory/scripts/sync-memory-to-obsidian.sh`, after `find_changed_files()` but before `sync_file()` loop, so activation fields are updated before files are synced to Obsidian
+- [x] T006 [US1] Update `parse_frontmatter()` (around line 230) in `memory/scripts/sync-memory-to-obsidian.sh` to read and pass through `referenced-count` and `last-referenced` fields during sync to Obsidian
 
 ---
 
@@ -46,9 +46,9 @@
 
 **Independent Test**: Create two test memory files: one with `referenced-count: 10` and `last-referenced` today (should not be flagged regardless of age), one with no activation fields and `last-validated` 65 days ago (should be flagged). Run the staleness check and verify correct behavior.
 
-- [ ] T007 [US2] Add `read_config_staleness_field()` helper to `memory/scripts/sync-memory-to-obsidian.sh` that reads `inactive_no_refs_threshold_days` and `active_protection_days` from `config.yaml` with env var overrides (`STALENESS_INACTIVE_NO_REFS_DAYS`, `STALENESS_ACTIVE_PROTECTION_DAYS`)
-- [ ] T008 [US2] Modify `check_staleness()` in `memory/scripts/sync-memory-to-obsidian.sh` to also parse `referenced-count` and `last-referenced` from frontmatter alongside existing `status` and `last-validated`
-- [ ] T009 [US2] Update the staleness decision logic in `check_staleness()` in `memory/scripts/sync-memory-to-obsidian.sh` to implement the four-tier decision matrix from data-model.md: protect active memories (last-referenced within 30 days), flag zero-ref memories at 60 days, apply standard 90-day threshold for inactive-with-refs, and fall back to age-only for legacy memories
+- [x] T007 [US2] Add `read_config_staleness_field()` helper to `memory/scripts/sync-memory-to-obsidian.sh` that reads `inactive_no_refs_threshold_days` and `active_protection_days` from `config.yaml` with env var overrides (`STALENESS_INACTIVE_NO_REFS_DAYS`, `STALENESS_ACTIVE_PROTECTION_DAYS`)
+- [x] T008 [US2] Modify `check_staleness()` in `memory/scripts/sync-memory-to-obsidian.sh` to also parse `referenced-count` and `last-referenced` from frontmatter alongside existing `status` and `last-validated`
+- [x] T009 [US2] Update the staleness decision logic in `check_staleness()` in `memory/scripts/sync-memory-to-obsidian.sh` to implement the four-tier decision matrix from data-model.md: protect active memories (last-referenced within 30 days), flag zero-ref memories at 60 days, apply standard 90-day threshold for inactive-with-refs, and fall back to age-only for legacy memories
 
 ---
 
@@ -58,8 +58,8 @@
 
 **Independent Test**: After several sessions across different projects, run `/memory:distill` and verify the output mentions activation-informed prioritization for high-activity memories
 
-- [ ] T010 [P] [US3] Update Step 1.1 (Scan the Corpus) in `memory/skills/distill/SKILL.md` to also parse `referenced-count` and `last-referenced` from each memory's frontmatter
-- [ ] T011 [P] [US3] Add a "High-Activation Candidates" pre-scan instruction to Phase 2 (Concept Formation) in `memory/skills/distill/SKILL.md` that identifies memories with `referenced-count >= 5` appearing across 3+ project directories and presents them first to the LLM as priority concept candidates
+- [x] T010 [P] [US3] Update Step 1.1 (Scan the Corpus) in `memory/skills/distill/SKILL.md` to also parse `referenced-count` and `last-referenced` from each memory's frontmatter
+- [x] T011 [P] [US3] Add a "High-Activation Candidates" pre-scan instruction to Phase 2 (Concept Formation) in `memory/skills/distill/SKILL.md` that identifies memories with `referenced-count >= 5` appearing across 3+ project directories and presents them first to the LLM as priority concept candidates
 
 ---
 
@@ -69,7 +69,7 @@
 
 **Independent Test**: Check that existing CC-created memories have `originSessionId` in their metadata (already present) and document the provenance field in the data model
 
-- [ ] T012 [P] [US4] Verify that existing `originSessionId` in `metadata` section is preserved during all frontmatter modifications by `update_activation_fields()` and `flag_memory_questioned()` in `memory/scripts/sync-memory-to-obsidian.sh` (no code change needed if awk preserves unmatched fields, otherwise fix)
+- [x] T012 [P] [US4] Verify that existing `originSessionId` in `metadata` section is preserved during all frontmatter modifications by `update_activation_fields()` and `flag_memory_questioned()` in `memory/scripts/sync-memory-to-obsidian.sh` (no code change needed if awk preserves unmatched fields, otherwise fix)
 
 ---
 
@@ -77,8 +77,8 @@
 
 **Purpose**: Update documentation and config to reflect the new activation feature
 
-- [ ] T013 [P] Update `README.md` with activation tracking description: what fields are added, how staleness detection uses them, and how distill benefits from activation data
-- [ ] T014 [P] Add activation field documentation to the `memory/knowledge/config.yaml` comments explaining the new `inactive_no_refs_threshold_days` and `active_protection_days` entries
+- [x] T013 [P] Update `README.md` with activation tracking description: what fields are added, how staleness detection uses them, and how distill benefits from activation data
+- [x] T014 [P] Add activation field documentation to the `memory/knowledge/config.yaml` comments explaining the new `inactive_no_refs_threshold_days` and `active_protection_days` entries
 
 ---
 

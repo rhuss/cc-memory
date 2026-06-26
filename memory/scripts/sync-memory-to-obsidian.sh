@@ -228,6 +228,7 @@ transform_frontmatter() {
   # Parse CC frontmatter fields
   local name="" description="" type="" in_frontmatter=false
   local status="" last_validated="" superseded_by="" questioned_reason=""
+  local referenced_count="" last_referenced=""
 
   while IFS= read -r line; do
     if [[ "$line" == "---" ]]; then
@@ -270,6 +271,14 @@ transform_frontmatter() {
           questioned_reason="${trimmed#questioned-reason:}"
           questioned_reason="${questioned_reason## }"
           ;;
+        referenced-count:*)
+          referenced_count="${trimmed#referenced-count:}"
+          referenced_count="${referenced_count## }"
+          ;;
+        last-referenced:*)
+          last_referenced="${trimmed#last-referenced:}"
+          last_referenced="${last_referenced## }"
+          ;;
       esac
     fi
   done < "$file"
@@ -308,6 +317,12 @@ transform_frontmatter() {
   fi
   if [[ -n "$questioned_reason" ]]; then
     echo "questioned-reason: $questioned_reason"
+  fi
+  if [[ -n "$referenced_count" ]]; then
+    echo "referenced-count: $referenced_count"
+  fi
+  if [[ -n "$last_referenced" ]]; then
+    echo "last-referenced: $last_referenced"
   fi
   echo "---"
 }
@@ -684,6 +699,104 @@ generate_moc() {
   } > "$moc_file"
 }
 
+detect_active_projects() {
+  local last_sync_ts=0
+  if [[ -f "$LAST_SYNC_FILE" ]]; then
+    if stat -f %m "$LAST_SYNC_FILE" &>/dev/null; then
+      last_sync_ts=$(stat -f %m "$LAST_SYNC_FILE")
+    else
+      last_sync_ts=$(stat -c %Y "$LAST_SYNC_FILE" 2>/dev/null || echo 0)
+    fi
+  fi
+
+  while IFS= read -r mem_dir; do
+    local has_recent=false
+    while IFS= read -r file; do
+      local file_mtime
+      if stat -f %m "$file" &>/dev/null; then
+        file_mtime=$(stat -f %m "$file")
+      else
+        file_mtime=$(stat -c %Y "$file" 2>/dev/null || echo 0)
+      fi
+      if [[ "$file_mtime" -gt "$last_sync_ts" ]]; then
+        has_recent=true
+        break
+      fi
+    done < <(find "$mem_dir" -maxdepth 1 -name "*.md" -type f ! -name "MEMORY.md" 2>/dev/null)
+    if $has_recent; then
+      echo "$mem_dir"
+    fi
+  done < <(find "$CC_MEMORY_DIR" -maxdepth 2 -type d -name "memory" 2>/dev/null)
+}
+
+track_activation() {
+  local active_projects
+  active_projects=$(detect_active_projects)
+
+  if [[ -z "$active_projects" ]]; then
+    return 0
+  fi
+
+  local tracked=0
+  while IFS= read -r mem_dir; do
+    while IFS= read -r file; do
+      local status=""
+      local in_fm=false
+      while IFS= read -r line; do
+        if [[ "$line" == "---" ]]; then
+          if $in_fm; then break; else in_fm=true; continue; fi
+        fi
+        if $in_fm; then
+          local trimmed="${line#"${line%%[![:space:]]*}"}"
+          case "$trimmed" in
+            status:*) status="${trimmed#status:}"; status="${status## }" ;;
+          esac
+        fi
+      done < "$file"
+      [[ "$status" == "questioned" ]] && continue
+      update_activation_fields "$file" 1
+      tracked=$((tracked + 1))
+    done < <(find "$mem_dir" -maxdepth 1 -name "*.md" -type f ! -name "MEMORY.md" 2>/dev/null)
+  done <<< "$active_projects"
+
+  if [[ $tracked -gt 0 ]]; then
+    echo "$tracked memories activation-tracked"
+  fi
+}
+
+update_activation_fields() {
+  local file="$1"
+  local increment="${2:-1}"
+  local today
+  today=$(date "+%Y-%m-%d")
+  local tmp
+  tmp=$(mktemp "${file}.XXXXXX") || return 1
+  awk -v inc="$increment" -v today="$today" '
+    BEGIN { in_fm=0; fm_count=0; ref_set=0; last_set=0 }
+    /^---$/ {
+      fm_count++
+      if (fm_count == 1) { in_fm=1; print; next }
+      if (fm_count == 2) {
+        in_fm=0
+        if (!ref_set) { print "referenced-count: " inc }
+        if (!last_set) { print "last-referenced: " today }
+        print; next
+      }
+    }
+    in_fm && /^referenced-count:/ {
+      split($0, parts, ":")
+      old_val = parts[2] + 0
+      print "referenced-count: " (old_val + inc)
+      ref_set=1; next
+    }
+    in_fm && /^last-referenced:/ {
+      print "last-referenced: " today
+      last_set=1; next
+    }
+    { print }
+  ' "$file" > "$tmp" && mv "$tmp" "$file" || { rm -f "$tmp"; return 1; }
+}
+
 flag_memory_questioned() {
   local file="$1"
   local reason="$2"
@@ -710,17 +823,27 @@ flag_memory_questioned() {
 check_staleness() {
   local age_flagged=0
 
-  # Pre-compute threshold date as string (90 days ago in YYYY-MM-DD)
-  local threshold_date
-  if date -j -v-90d "+%Y-%m-%d" &>/dev/null; then
-    threshold_date=$(date -j -v-90d "+%Y-%m-%d")
+  local validation_days="${STALENESS_VALIDATION_DAYS:-$(read_config_field "validation_threshold_days" 2>/dev/null)}"
+  validation_days="${validation_days:-90}"
+  local inactive_no_refs_days="${STALENESS_INACTIVE_NO_REFS_DAYS:-$(read_config_field "inactive_no_refs_threshold_days" 2>/dev/null)}"
+  inactive_no_refs_days="${inactive_no_refs_days:-60}"
+  local active_protection_days="${STALENESS_ACTIVE_PROTECTION_DAYS:-$(read_config_field "active_protection_days" 2>/dev/null)}"
+  active_protection_days="${active_protection_days:-30}"
+
+  local threshold_date inactive_threshold_date active_threshold_date
+  if date -j -v-1d "+%Y-%m-%d" &>/dev/null; then
+    threshold_date=$(date -j -v-${validation_days}d "+%Y-%m-%d")
+    inactive_threshold_date=$(date -j -v-${inactive_no_refs_days}d "+%Y-%m-%d")
+    active_threshold_date=$(date -j -v-${active_protection_days}d "+%Y-%m-%d")
   else
-    threshold_date=$(date -d "90 days ago" "+%Y-%m-%d" 2>/dev/null || echo "1970-01-01")
+    threshold_date=$(date -d "$validation_days days ago" "+%Y-%m-%d" 2>/dev/null || echo "1970-01-01")
+    inactive_threshold_date=$(date -d "$inactive_no_refs_days days ago" "+%Y-%m-%d" 2>/dev/null || echo "1970-01-01")
+    active_threshold_date=$(date -d "$active_protection_days days ago" "+%Y-%m-%d" 2>/dev/null || echo "1970-01-01")
   fi
 
   while IFS= read -r mem_dir; do
     while IFS= read -r file; do
-      local status="" validated="" in_fm=false
+      local status="" validated="" ref_count="" last_ref="" in_fm=false
       while IFS= read -r line; do
         if [[ "$line" == "---" ]]; then
           if $in_fm; then break; else in_fm=true; continue; fi
@@ -730,23 +853,55 @@ check_staleness() {
           case "$trimmed" in
             status:*) status="${trimmed#status:}"; status="${status## }" ;;
             last-validated:*) validated="${trimmed#last-validated:}"; validated="${validated## }" ;;
+            referenced-count:*) ref_count="${trimmed#referenced-count:}"; ref_count="${ref_count## }" ;;
+            last-referenced:*) last_ref="${trimmed#last-referenced:}"; last_ref="${last_ref## }" ;;
           esac
         fi
       done < "$file"
 
       [[ "$status" == "retired" || "$status" == "revised" ]] && continue
 
+      # Active protection: recently referenced memories are never flagged
+      if [[ -n "$last_ref" ]] && [[ "$last_ref" > "$active_threshold_date" || "$last_ref" == "$active_threshold_date" ]]; then
+        continue
+      fi
+
       local should_flag=false
-      if [[ -z "$validated" ]]; then
-        should_flag=true
-      elif [[ "$validated" < "$threshold_date" ]]; then
-        should_flag=true
+      local flag_reason="age"
+
+      if [[ -n "$ref_count" ]] || [[ -n "$last_ref" ]]; then
+        # Has activation data
+        local ref_count_num=$((ref_count + 0))
+        if [[ $ref_count_num -eq 0 ]]; then
+          # Zero references: tighter threshold
+          if [[ -z "$validated" ]]; then
+            should_flag=true
+            flag_reason="inactive"
+          elif [[ "$validated" < "$inactive_threshold_date" ]]; then
+            should_flag=true
+            flag_reason="inactive"
+          fi
+        else
+          # Has references but not recent: standard age threshold
+          if [[ -z "$validated" ]]; then
+            should_flag=true
+          elif [[ "$validated" < "$threshold_date" ]]; then
+            should_flag=true
+          fi
+        fi
+      else
+        # No activation data (legacy): fall back to age-only
+        if [[ -z "$validated" ]]; then
+          should_flag=true
+        elif [[ "$validated" < "$threshold_date" ]]; then
+          should_flag=true
+        fi
       fi
 
       if $should_flag; then
         local current_status="${status:-active}"
         if is_valid_transition "$current_status" "questioned"; then
-          flag_memory_questioned "$file" "age"
+          flag_memory_questioned "$file" "$flag_reason"
           age_flagged=$((age_flagged + 1))
         fi
       fi
@@ -1057,6 +1212,9 @@ main() {
 
   # Ensure lock is released on any exit (error, signal, or normal)
   trap release_lock EXIT
+
+  # Track activation for memories in projects that had sessions
+  track_activation
 
   # Run staleness detection before sync so flagged files are synced in one pass
   local age_count inactive_count
