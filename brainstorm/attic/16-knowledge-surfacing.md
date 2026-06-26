@@ -1,7 +1,7 @@
 # Brainstorm: Knowledge Surfacing in Sessions
 
 **Date:** 2026-06-20
-**Status:** active
+**Status:** spec-created (spec 002-knowledge-surfacing)
 
 ## Problem Framing
 

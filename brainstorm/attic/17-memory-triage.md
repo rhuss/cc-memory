@@ -1,7 +1,7 @@
 # Brainstorm: Memory Triage Command
 
 **Date:** 2026-06-22
-**Status:** active
+**Status:** spec-created (spec 003-memory-triage)
 
 ## Problem Framing
 

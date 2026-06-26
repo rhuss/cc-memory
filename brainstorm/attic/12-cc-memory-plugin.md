@@ -1,7 +1,7 @@
 # Brainstorm: CC Memory Plugin
 
 **Date:** 2026-06-01
-**Status:** active
+**Status:** spec-created (plugin implemented, specs 001-003)
 
 ## Problem Framing
 

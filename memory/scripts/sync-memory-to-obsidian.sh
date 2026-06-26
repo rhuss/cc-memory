@@ -1036,6 +1036,13 @@ check_project_activity() {
 # --- Main ---
 
 main() {
+  # Skip sync in transient sessions (e.g., "claude plugin install" triggers
+  # SessionEnd but cancels hooks before completion)
+  if [[ "${CLAUDE_CODE_SAFE_MODE:-}" == "1" ]] || \
+     [[ "${CLAUDE_CODE_SIMPLE:-}" == "1" ]]; then
+    return 0
+  fi
+
   # Validate vault exists
   if [[ ! -d "$OBSIDIAN_VAULT" ]]; then
     echo "ERROR: Obsidian vault not found at $OBSIDIAN_VAULT" >&2

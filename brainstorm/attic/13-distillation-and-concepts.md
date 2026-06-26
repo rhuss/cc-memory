@@ -1,7 +1,7 @@
 # Brainstorm: Distillation and Hofstadter-Inspired Concepts
 
 **Date:** 2026-06-17
-**Status:** active
+**Status:** spec-created (spec 001-memory-distill-concepts)
 
 ## Problem Framing
 

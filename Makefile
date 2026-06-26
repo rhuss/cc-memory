@@ -8,17 +8,17 @@ validate:
 	claude plugin validate ./memory/
 
 install:
-	@claude plugin rm $(PLUGIN) 2>/dev/null || true
-	@claude plugin marketplace rm $(MARKETPLACE) 2>/dev/null || true
-	@claude plugin marketplace add ./ && echo "Marketplace added."
-	claude plugin install $(PLUGIN)
+	@CLAUDE_CODE_SIMPLE=1 claude plugin rm $(PLUGIN) 2>/dev/null || true
+	@CLAUDE_CODE_SIMPLE=1 claude plugin marketplace rm $(MARKETPLACE) 2>/dev/null || true
+	@CLAUDE_CODE_SIMPLE=1 claude plugin marketplace add ./ && echo "Marketplace added."
+	CLAUDE_CODE_SIMPLE=1 claude plugin install $(PLUGIN)
 	@bash scripts/ensure-hook.sh
 
 uninstall:
 	@echo "Removing plugin..."
-	@claude plugin rm $(PLUGIN) 2>/dev/null || echo "Plugin not installed"
+	@CLAUDE_CODE_SIMPLE=1 claude plugin rm $(PLUGIN) 2>/dev/null || echo "Plugin not installed"
 	@echo "Removing marketplace..."
-	@claude plugin marketplace rm $(MARKETPLACE) 2>/dev/null || echo "Marketplace not installed"
+	@CLAUDE_CODE_SIMPLE=1 claude plugin marketplace rm $(MARKETPLACE) 2>/dev/null || echo "Marketplace not installed"
 	@echo ""
 	@echo "NOTE: SessionEnd hook entry was NOT removed from ~/.claude/settings.json."
 	@echo "Remove manually if desired."

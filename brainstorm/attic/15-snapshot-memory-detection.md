@@ -1,7 +1,7 @@
 # Brainstorm #15: Snapshot Memory Detection
 
 Date: 2026-06-19
-Status: active
+Status: spec-created (folded into spec 001, distill Phase 1)
 
 ## Problem
 
