@@ -136,24 +136,20 @@ This data feeds three systems:
 ### Installation
 
 ```bash
-git clone <repo-url> ~/Development/context-engineering/cc-memory
-cd ~/Development/context-engineering/cc-memory
+git clone https://github.com/rhuss/cc-memory.git
+cd cc-memory
 make install
 ```
 
-This registers the plugin marketplace, installs the plugin, and adds the SessionEnd sync hook to `~/.claude/settings.json`.
+`make install` registers the plugin marketplace, installs the plugin into Claude Code, and adds the SessionEnd sync hook to `~/.claude/settings.json`. The install is idempotent. Run it again after pulling updates.
 
-### Post-install cleanup
-
-The plugin replaces three sections that previously lived in your global `~/.claude/CLAUDE.md`. After installing, remove these from `~/.claude/CLAUDE.md`:
+After installing, remove these sections from your global `~/.claude/CLAUDE.md` if they exist. The plugin injects them automatically:
 
 - **Memory Lifecycle Awareness** (status FSM and last-validated instructions)
 - **Cross-Project Insights** (auto-detection trigger and insight format)
 - **Entity Resolution for Memories** (search-before-create flow)
 
-The plugin injects these instructions automatically.
-
-### Verify
+Verify the installation:
 
 ```bash
 make check-hook    # Confirm the SessionEnd hook is registered
@@ -161,6 +157,41 @@ make validate      # Validate plugin manifests
 ```
 
 In a new CC session, run `/memory:lint` to confirm the plugin is loaded.
+
+### How it integrates with Claude Code
+
+cc-memory plugs into Claude Code at three points: a SessionEnd hook, plugin-provided skills, and the MEMORY.md file that Claude reads at session start.
+
+**The SessionEnd hook** is the workhorse. When any Claude Code session ends, Claude Code fires the `SessionEnd` hook defined in `~/.claude/settings.json`. The install script registers `sync-memory-to-obsidian.sh` as a SessionEnd hook command. This script runs outside of Claude, as a plain bash process, every time a session closes. It does not need Claude to execute. The hook:
+
+1. Scans all project memory directories (`~/.claude/projects/*/memory/`) for files modified since the last sync
+2. Copies changed memories to the Obsidian vault, transforming CC frontmatter into Obsidian-compatible frontmatter and injecting wikilinks where memory content matches existing vault notes
+3. Tracks activation: updates `referenced-count` and `last-referenced` on memories that were in working context during the session
+4. Tags context: detects the session's activity type from skill invocations and adds it to the `contexts` field on referenced memories
+5. Runs staleness detection: flags memories that are old and unused as `questioned`
+6. Rebuilds the `## Knowledge` section in every project's MEMORY.md with current concept and insight entries
+7. Regenerates the Map of Content (MOC) in the Obsidian vault
+
+The hook uses a lock file to prevent concurrent runs and a timestamp file (`.last_sync`) to track what changed since the previous sync.
+
+**Plugin skills** provide the interactive commands (`/memory:distill`, `/memory:lint`, `/memory:triage`, `/memory:sync`, `/memory:insight`). These are SKILL.md files under `memory/skills/` that Claude reads and follows when you invoke the command. They run inside a Claude session, with Claude as the executor. The distill skill, for example, instructs Claude to read the full memory corpus, detect structural patterns, and write concept files. The skills use Claude's own reasoning as the intelligence layer. The shell script handles the mechanical parts (file I/O, frontmatter parsing, Obsidian sync).
+
+**MEMORY.md** is the bridge between the plugin and Claude's context. Each project directory (`~/.claude/projects/<project>/memory/`) has a MEMORY.md file. Claude Code loads this file automatically at session start as part of the project's memory context. The `## Knowledge` section at the bottom of MEMORY.md is written by the sync hook. It contains one-line entries pointing to concept and insight files in the Obsidian vault, with optional context hints. Claude sees these entries and can read the linked files when the current task matches.
+
+```
+Session starts
+  └─> Claude Code loads ~/.claude/projects/<project>/memory/MEMORY.md
+        └─> Claude sees ## Knowledge section
+              └─> Entries like: [verify-before-act](path) — description (when: debugging)
+                    └─> Claude reads the concept file if the task matches
+
+Session ends
+  └─> Claude Code fires SessionEnd hook
+        └─> sync-memory-to-obsidian.sh runs (bash, not Claude)
+              └─> Syncs to Obsidian, tracks activation, rebuilds Knowledge entries
+```
+
+The cycle is self-reinforcing: memories accumulate during sessions, the hook organizes them at session end, and the organized knowledge surfaces in the next session.
 
 ## Commands
 
