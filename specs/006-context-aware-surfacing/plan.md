@@ -142,7 +142,7 @@ contexts:
 
 ### Component 6: Obsidian Sync Integration
 
-**What**: Extend the `convert_to_obsidian()` function to pass through the `contexts` field when converting memory frontmatter to Obsidian format.
+**What**: Extend the `transform_frontmatter()` function to pass through the `contexts` field when converting memory frontmatter to Obsidian format.
 
 **Changes**:
 - Parse `contexts` from source memory frontmatter (alongside existing `referenced-count`, `last-referenced`, etc.)
