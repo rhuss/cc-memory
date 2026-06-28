@@ -21,7 +21,7 @@ cc-memory uses Claude itself as the analogy engine: the LLM reads your accumulat
 | Activation tracking | Knows which memories are actively useful vs. quietly decaying | All memories treated equally |
 | Lifecycle governance | Staleness detection, triage, contradiction resolution | Accumulate-only, no maintenance |
 | Human-readable corpus | Markdown files you can browse, edit, and version | Vector stores or databases you can't inspect |
-| Obsidian integration | Browsable knowledge base with wikilinks and Map of Content | No knowledge browsing layer |
+| Memory vault | Synced knowledge base in a plain directory (browsable with Obsidian or any editor) | No knowledge browsing layer |
 | No infrastructure | File-based, runs locally, no database or API server | Often requires Redis, Neo4j, or cloud services |
 
 ## Why File-Based Memory Works
@@ -38,7 +38,7 @@ cc-memory stores everything as markdown files with YAML frontmatter. No database
 
 **Your existing tools already work.** Pipe memories through `jq`. Search them with `rg`. Transform them with `awk`. Open them in Obsidian and build dashboards. Write a shell script that processes your memory corpus. The unix philosophy applies: small tools, plain text, composition.
 
-**Your data survives this plugin.** If you stop using cc-memory tomorrow, every memory is still a readable markdown file with structured frontmatter. Your Obsidian vault still has the synced copies with wikilinks. Nothing is locked in a proprietary format or a running process. The worst case is that your files stop getting new features, not that they become unreadable.
+**Your data survives this plugin.** If you stop using cc-memory tomorrow, every memory is still a readable markdown file with structured frontmatter. Your memory vault still has the synced copies. Nothing is locked in a proprietary format or a running process. The worst case is that your files stop getting new features, not that they become unreadable.
 
 ## Value Over Built-in Claude Code Memory
 
@@ -54,7 +54,7 @@ Here is what the built-in system does not do:
 
 **No context filtering.** Built-in MEMORY.md loads everything at session start. Every entry gets the same weight. cc-memory adds context hints to knowledge entries. When you are debugging, concepts tagged with `(when: debugging)` stand out. Concepts tagged only with `(when: writing)` can be skipped. Claude spends tokens on what matters for the current task.
 
-**No browsable knowledge base.** Built-in memories are scattered across `~/.claude/projects/` directories. You can find them if you know where to look, but there is no overview, no search, no connections between them. cc-memory syncs everything to an Obsidian vault with wikilinks, a Map of Content, concept relationship graphs, and a review dashboard for questioned memories. Your AI's accumulated knowledge becomes something you can browse, search, and build on.
+**No browsable knowledge base.** Built-in memories are scattered across `~/.claude/projects/` directories. You can find them if you know where to look, but there is no overview, no search, no connections between them. cc-memory syncs everything to a memory vault: a plain directory with markdown files, a Map of Content, concept relationship links, and a review list for questioned memories. Open it in Obsidian for wikilinks and dashboards, or browse it with any text editor. Your AI's accumulated knowledge becomes something you can see and search.
 
 **The trade-off is real.** Built-in auto-memory is zero-config. You do nothing and it works. cc-memory adds a plugin to install, a sync hook that runs at session end, and commands you run periodically (`/memory:distill`, `/memory:triage`). If you work on a single project and rarely accumulate more than a dozen memories, built-in memory is probably enough. cc-memory pays off when you work across multiple projects, accumulate memories faster than you can review them, and want your AI to learn from patterns that span your whole workflow.
 
@@ -86,7 +86,7 @@ Here is what the built-in system does not do:
 
 **Step 1: Memories accumulate.** Claude Code writes memories during sessions: your preferences, architectural decisions, project context, reference links. These are markdown files with YAML frontmatter, stored per-project under `~/.claude/projects/`.
 
-**Step 2: The sync hook runs.** At every session end, the plugin syncs changed memories to your Obsidian vault, tracks which memories were actively used (activation tracking), detects stale memories, and updates knowledge indexes.
+**Step 2: The sync hook runs.** At every session end, the plugin syncs changed memories to your memory vault (a configurable directory, which can be an Obsidian vault or any plain directory), tracks which memories were actively used (activation tracking), detects stale memories, and updates knowledge indexes.
 
 **Step 3: Distillation finds patterns.** When you run `/memory:distill`, Claude reads the full memory corpus across all projects and looks for structural patterns. "Always verify state before acting" appears in 7 projects as different concrete rules. Claude recognizes the shared structure and creates a concept: `verify-before-act`.
 
@@ -165,18 +165,18 @@ cc-memory plugs into Claude Code at three points: a SessionEnd hook, plugin-prov
 **The SessionEnd hook** is the workhorse. When any Claude Code session ends, Claude Code fires the `SessionEnd` hook defined in `~/.claude/settings.json`. The install script registers `sync-memory-to-obsidian.sh` as a SessionEnd hook command. This script runs outside of Claude, as a plain bash process, every time a session closes. It does not need Claude to execute. The hook:
 
 1. Scans all project memory directories (`~/.claude/projects/*/memory/`) for files modified since the last sync
-2. Copies changed memories to the Obsidian vault, transforming CC frontmatter into Obsidian-compatible frontmatter and injecting wikilinks where memory content matches existing vault notes
+2. Copies changed memories to the memory vault, transforming CC frontmatter and injecting wikilinks where memory content matches existing vault notes
 3. Tracks activation: updates `referenced-count` and `last-referenced` on memories that were in working context during the session
 4. Tags context: detects the session's activity type from skill invocations and adds it to the `contexts` field on referenced memories
 5. Runs staleness detection: flags memories that are old and unused as `questioned`
 6. Rebuilds the `## Knowledge` section in every project's MEMORY.md with current concept and insight entries
-7. Regenerates the Map of Content (MOC) in the Obsidian vault
+7. Regenerates the Map of Content (MOC) in the memory vault
 
 The hook uses a lock file to prevent concurrent runs and a timestamp file (`.last_sync`) to track what changed since the previous sync.
 
-**Plugin skills** provide the interactive commands (`/memory:distill`, `/memory:lint`, `/memory:triage`, `/memory:sync`, `/memory:insight`). These are SKILL.md files under `memory/skills/` that Claude reads and follows when you invoke the command. They run inside a Claude session, with Claude as the executor. The distill skill, for example, instructs Claude to read the full memory corpus, detect structural patterns, and write concept files. The skills use Claude's own reasoning as the intelligence layer. The shell script handles the mechanical parts (file I/O, frontmatter parsing, Obsidian sync).
+**Plugin skills** provide the interactive commands (`/memory:distill`, `/memory:lint`, `/memory:triage`, `/memory:sync`, `/memory:insight`). These are SKILL.md files under `memory/skills/` that Claude reads and follows when you invoke the command. They run inside a Claude session, with Claude as the executor. The distill skill, for example, instructs Claude to read the full memory corpus, detect structural patterns, and write concept files. The skills use Claude's own reasoning as the intelligence layer. The shell script handles the mechanical parts (file I/O, frontmatter parsing, vault sync).
 
-**MEMORY.md** is the bridge between the plugin and Claude's context. Each project directory (`~/.claude/projects/<project>/memory/`) has a MEMORY.md file. Claude Code loads this file automatically at session start as part of the project's memory context. The `## Knowledge` section at the bottom of MEMORY.md is written by the sync hook. It contains one-line entries pointing to concept and insight files in the Obsidian vault, with optional context hints. Claude sees these entries and can read the linked files when the current task matches.
+**MEMORY.md** is the bridge between the plugin and Claude's context. Each project directory (`~/.claude/projects/<project>/memory/`) has a MEMORY.md file. Claude Code loads this file automatically at session start as part of the project's memory context. The `## Knowledge` section at the bottom of MEMORY.md is written by the sync hook. It contains one-line entries pointing to concept and insight files in the memory vault, with optional context hints. Claude sees these entries and can read the linked files when the current task matches.
 
 ```
 Session starts
@@ -188,7 +188,7 @@ Session starts
 Session ends
   └─> Claude Code fires SessionEnd hook
         └─> sync-memory-to-obsidian.sh runs (bash, not Claude)
-              └─> Syncs to Obsidian, tracks activation, rebuilds Knowledge entries
+              └─> Syncs to vault, tracks activation, rebuilds Knowledge entries
 ```
 
 The cycle is self-reinforcing: memories accumulate during sessions, the hook organizes them at session end, and the organized knowledge surfaces in the next session.
@@ -298,7 +298,7 @@ Before creating a new memory, Claude searches existing memories to avoid duplica
 
 ## Knowledge Surfacing
 
-Concepts and insights live in the Obsidian vault. To make them available in CC sessions, the plugin writes a `## Knowledge` section to each project's MEMORY.md:
+Concepts and insights live in the memory vault. To make them available in CC sessions, the plugin writes a `## Knowledge` section to each project's MEMORY.md:
 
 ```markdown
 ## Knowledge
@@ -332,16 +332,16 @@ Concepts and insights without `contexts` fields appear without hints (backward c
 
 **Project-relevance filtering**: A concept only appears in a project's MEMORY.md if that project has memories in the concept's membership list. No participation, no Knowledge section.
 
-## Obsidian Integration
+## The Memory Vault
 
-The sync pipeline produces a browsable knowledge base in your Obsidian vault.
+The sync pipeline writes to a configurable directory called the memory vault. This is just a folder full of markdown files. Point it at a subdirectory inside an Obsidian vault if you want Obsidian's features. Point it at any other directory if you do not use Obsidian. The content is the same either way: plain markdown with YAML frontmatter.
 
 ### Vault structure
 
 ```
-~/Obsidian/vault/Claude-Memory/
+<vault_path>/<output_dir>/
 ├── MOC-Claude-Memory.md       # Map of Content (auto-generated)
-├── Review-Needed.base         # Base view for questioned memories
+├── Review-Needed.base         # Obsidian Base view (optional, for Obsidian users)
 ├── concepts/                  # Cross-project structural patterns
 │   ├── verify-before-act.md
 │   ├── search-before-create.md
@@ -353,9 +353,19 @@ The sync pipeline produces a browsable knowledge base in your Obsidian vault.
 └── ...
 ```
 
-- **MOC**: Auto-regenerated index with type badges and status indicators, linking via wikilinks
-- **Review-Needed.base**: Table view filtering on `status = questioned` with a "Days Stale" formula column
-- **Wikilinks**: During sync, the plugin injects `[[wikilinks]]` where memory content matches existing vault notes
+- **MOC**: Auto-regenerated index linking to all synced memories. Uses `[[wikilinks]]` that Obsidian resolves, but the file is readable as plain markdown too.
+- **Wikilinks**: During sync, the plugin injects `[[wikilinks]]` where memory content matches existing vault notes. In Obsidian, these become clickable links. Outside Obsidian, they are readable annotations.
+
+### Why Obsidian works well (but is not required)
+
+If you point the vault at an Obsidian directory, you get a few things for free that plain directories do not offer:
+
+- **Review-Needed.base**: An Obsidian Bases view that filters memories by `status = questioned` and shows a "Days Stale" formula column. Makes triage quick: open the view, see everything that needs attention.
+- **Graph view**: Obsidian's graph shows how concepts, insights, and memories connect through wikilinks. You can see clusters and orphans at a glance.
+- **Search**: Obsidian's full-text search across all synced memories, concepts, and insights.
+- **Properties**: Obsidian reads the YAML frontmatter natively, so you can sort and filter by `status`, `memory-type`, `referenced-count`, or any other field.
+
+None of this is required. The sync script writes the same files regardless. `rg`, `grep`, or any file browser works fine for exploring the vault without Obsidian.
 
 ## Configuration
 
@@ -363,8 +373,8 @@ The sync pipeline produces a browsable knowledge base in your Obsidian vault.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `OBSIDIAN_VAULT` | `~/Obsidian/ro14nd` | Path to Obsidian vault |
-| `MEMORY_OUTPUT_DIR` | `Claude-Memory` | Subdirectory within vault |
+| `OBSIDIAN_VAULT` | `~/Obsidian/ro14nd` | Path to the memory vault root directory (can be any directory, not just Obsidian) |
+| `MEMORY_OUTPUT_DIR` | `Claude-Memory` | Subdirectory within the vault root |
 | `MEMORY_SYNC_FORCE` | unset | Set to `1` for full sync |
 | `STALENESS_INACTIVE_NO_REFS_DAYS` | `60` | Days before flagging zero-reference memories |
 | `STALENESS_ACTIVE_PROTECTION_DAYS` | `30` | Days of recent reference that protect from staleness |
