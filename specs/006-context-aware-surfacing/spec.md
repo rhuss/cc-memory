@@ -85,11 +85,11 @@ As a cc-memory user, I want insight files (cross-project analysis notes) to also
 - **FR-001**: The sync hook MUST read the `contexts` field from concept frontmatter when building knowledge entries and append it as a parenthetical hint in the MEMORY.md Knowledge section.
 - **FR-002**: The knowledge entry format with context hints MUST be: `- [name](path) — description (when: tag1, tag2)`.
 - **FR-003**: When a concept or insight has no `contexts` field or an empty list, the knowledge entry MUST be written in the existing format without a context hint.
-- **FR-004**: The sync hook MUST detect the current session's activity type using heuristics based on available signals (skill invocations in transcript, file types modified, command patterns).
+- **FR-004**: The sync hook MUST detect the current session's activity type by parsing skill invocations from the session transcript (reusing spec 004's transcript scanning infrastructure) and mapping them to activity types via a configurable lookup table in config.yaml. If no skills were invoked or no mapping matches, the activity type defaults to "general".
 - **FR-005**: The sync hook MUST update the `contexts` field in referenced memory files by appending the detected activity type, maintaining a deduplicated list capped at 8 entries.
-- **FR-006**: The distill skill MUST aggregate `contexts` from a concept's member memories to derive concept-level context tags during Phase 2 (concept formation/update).
+- **FR-006**: The distill skill MUST aggregate `contexts` from a concept's member memories using frequency-based union: collect all context tags, count occurrences, and keep tags that appear in at least 2 member memories (or all tags if the concept has fewer than 3 members).
 - **FR-007**: The distill skill MUST merge derived context tags with any existing manually-set `contexts` on the concept, preserving manual entries.
-- **FR-008**: Context tags MUST use a controlled vocabulary of activity types: `writing`, `debugging`, `reviewing`, `implementing`, `configuring`, `planning`, `researching`, `refactoring`.
+- **FR-008**: Context tags MUST use a controlled vocabulary of activity types: `writing`, `debugging`, `reviewing`, `implementing`, `configuring`, `planning`, `researching`, `refactoring`. The vocabulary and skill-to-activity-type mappings MUST be stored in config.yaml under a `contexts` section.
 - **FR-009**: All new frontmatter fields MUST be optional and backward compatible. Memories, concepts, and insights without `contexts` fields MUST continue to work with all existing commands.
 - **FR-010**: Knowledge entries for insight files MUST follow the same context hint format as concept entries.
 
@@ -108,6 +108,16 @@ As a cc-memory user, I want insight files (cross-project analysis notes) to also
 - **SC-003**: All existing memories, concepts, and insights without `contexts` fields continue to work without modification (zero migration required).
 - **SC-004**: The context hint text in knowledge entries adds no more than 30 characters per entry on average (keeping MEMORY.md compact).
 - **SC-005**: The sync hook's context detection and tagging adds less than 1 second of overhead per session end.
+
+## Clarifications
+
+### Session 2026-06-28
+
+- Q: How does the sync hook determine the session's activity type? → A: Use skill invocations detected in the session transcript as the primary signal. Map each invoked skill to an activity type via a lookup table in config.yaml. Fall back to "general" if no skills were invoked or no mapping exists.
+- Q: How does distill combine memory-level contexts into concept-level contexts? → A: Frequency-based union — collect all context tags from member memories, count occurrences, keep tags that appear in at least 2 member memories (or all tags if the concept has fewer than 3 members).
+- Q: What session data does the sync hook read to detect activity types? → A: Reuse the same transcript scanning infrastructure built for activation tracking (spec 004). Parse skill invocation patterns from the transcript alongside the existing memory-reference detection.
+- Q: Where is the activity type vocabulary stored and how is it extended? → A: Add a `contexts` section to config.yaml with a `vocabulary` list and a `skill_mapping` dictionary that maps skill name patterns to activity types.
+- Q: When a concept has multiple context tags, what order are they displayed in the knowledge entry hint? → A: Alphabetical order for deterministic output. The cap of 5 tags per knowledge entry applies.
 
 ## Assumptions
 
