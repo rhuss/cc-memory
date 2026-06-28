@@ -246,10 +246,9 @@ parse_frontmatter_list() {
           inline="${inline#\[}"
           inline="${inline%\]}"
           if [[ -n "$inline" ]]; then
-            echo "$inline" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | while IFS= read -r item; do
-              [[ -n "$item" ]] && echo "$item"
-            done
-            has_items=true
+            while IFS= read -r item; do
+              [[ -n "$item" ]] && { echo "$item"; has_items=true; }
+            done < <(echo "$inline" | tr ',' '\n' | sed 's/^ *//;s/ *$//')
           fi
           break
         fi
@@ -1356,14 +1355,28 @@ detect_activity_type() {
   if [[ ${#invoked_skills[@]} -eq 0 ]]; then
     local transcript_dir="$HOME/.local/share/cc-deck/transcripts"
     if [[ -d "$transcript_dir" ]]; then
-      # Find the most recent transcript (within last 10 minutes)
       local recent_transcript
-      recent_transcript=$(find "$transcript_dir" -name "*.txt" -newer "$LAST_SYNC_FILE" -type f 2>/dev/null | sort -r | head -1)
+      if [[ -f "$LAST_SYNC_FILE" ]]; then
+        recent_transcript=$(find "$transcript_dir" -name "*.txt" -newer "$LAST_SYNC_FILE" -type f 2>/dev/null | sort -r | head -1)
+      else
+        recent_transcript=$(find "$transcript_dir" -name "*.txt" -mmin -10 -type f 2>/dev/null | sort -r | head -1)
+      fi
       if [[ -n "$recent_transcript" && -f "$recent_transcript" ]]; then
-        # Look for skill invocation patterns like /skill:name or Skill: name
-        while IFS= read -r skill; do
-          [[ -n "$skill" ]] && invoked_skills+=("$skill")
-        done < <(grep -oE '/(blog|copyedit|prose|code-review|simplify|systematic-debugging|speckit-spex|speckit-implement|speckit-plan|rosa|deep-research|memory)[a-z:-]*' "$recent_transcript" 2>/dev/null | sed 's|^/||' | sort -u || true)
+        # Build grep alternation from skill_mapping keys
+        local grep_pattern=""
+        for pattern in "${!CONTEXTS_SKILL_MAP[@]}"; do
+          local clean="${pattern%:}"
+          if [[ -z "$grep_pattern" ]]; then
+            grep_pattern="$clean"
+          else
+            grep_pattern="$grep_pattern|$clean"
+          fi
+        done
+        if [[ -n "$grep_pattern" ]]; then
+          while IFS= read -r skill; do
+            [[ -n "$skill" ]] && invoked_skills+=("$skill")
+          done < <(grep -oE "/($grep_pattern)[a-z:-]*" "$recent_transcript" 2>/dev/null | sed 's|^/||' | sort -u || true)
+        fi
       fi
     fi
   fi
@@ -1473,9 +1486,13 @@ build_knowledge_entries() {
       cname=$(parse_frontmatter_field "$cfile" "name" || true)
       [[ -z "$cname" ]] && continue
 
-      # Parse generalizes list from frontmatter
-      local in_gen=false
+      # Parse generalizes list from frontmatter only
+      local in_gen=false in_fm=false
       while IFS= read -r line; do
+        if [[ "$line" == "---" ]]; then
+          if $in_fm; then break; else in_fm=true; continue; fi
+        fi
+        if ! $in_fm; then continue; fi
         if [[ "$line" =~ ^generalizes: ]]; then
           local inline_val="${line#generalizes:}"
           inline_val="${inline_val## }"
