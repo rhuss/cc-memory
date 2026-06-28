@@ -191,6 +191,7 @@ membership-count: {total members across all distance levels}
 specializes: []
 generalizes: []
 tensions: []
+contexts: {aggregated from Step 2.3b, or omit if empty}
 ---
 
 ## Pattern
@@ -221,6 +222,23 @@ How does it manifest differently across domains? Why is it significant?}
 
 - {today}: Created with {source-count} sources from {project-count} projects
 ```
+
+### Step 2.3b: Aggregate Context Tags for New Concepts
+
+After determining a new concept's membership in Step 2.3, derive its `contexts` field from member memory context tags:
+
+1. For each member memory (core, related, and peripheral), read the `contexts` YAML list from frontmatter
+2. If a member memory has malformed or unparseable `contexts`, skip that member's contexts and note the issue in the report (EH-005)
+3. Count the frequency of each context tag across all members
+4. Apply the frequency threshold:
+   - If the concept has **3 or more** members: keep only tags appearing in **2 or more** members
+   - If the concept has **fewer than 3** members: keep **all** tags (every data point matters)
+5. Sort the resulting tags alphabetically
+6. Write the `contexts` list to the concept's frontmatter (after `tensions`)
+
+Example: A concept with 5 members whose contexts are `[debugging, reviewing]`, `[debugging]`, `[implementing]`, `[debugging, configuring]`, `[]` → tag counts: debugging=3, reviewing=1, implementing=1, configuring=1 → threshold ≥2 → result: `contexts: [debugging]`.
+
+If no member memories have `contexts` fields, omit the `contexts` field from the concept (backward compatible).
 
 ### Step 2.4: Classify Membership
 
@@ -279,12 +297,19 @@ When a detected pattern matches an existing concept:
 2. Reclassify existing members if the pattern understanding has deepened
 3. Update `last-distilled` to today's date
 4. Update `source-count` and `membership-count`
+5. **Aggregate and merge context tags**:
+   a. Read the concept's existing `contexts` list from frontmatter (these may include manually-set tags)
+   b. Collect `contexts` from all current member memories (core, related, peripheral). If a member has malformed `contexts`, skip it and note the issue (EH-005)
+   c. Count tag frequencies across members and apply the same threshold as Step 2.3b (≥2 for concepts with 3+ members, all tags for smaller concepts)
+   d. **Merge** the newly aggregated tags with the existing concept `contexts` (union, no duplicates). Manual entries already on the concept are never removed by aggregation — only new tags are added
+   e. Sort the merged list alphabetically and write to frontmatter
 
 **Track evolution** by comparing old state to new state. Append a timestamped entry to the `## Evolution` section:
 
 - If members were added: `{date}: Added {N} members: {list}. Now {count} members from {project_count} projects.`
 - If members were removed: `{date}: Lost {N} members: {list}. Now {count} members.`
 - If relationships changed: `{date}: Added specializes link to {concept}. Added tension with {concept}: "{boundary}".`
+- If contexts changed: `{date}: Updated contexts: added {list of new tags}. Now: [{full list}].`
 - If nothing changed: `{date}: Stable (no changes).`
 
 Always append an entry, even for stable concepts. The Evolution section is append-only and provides a complete history of the concept's development across distillation runs.

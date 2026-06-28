@@ -208,6 +208,69 @@ parse_frontmatter_field() {
   return 1
 }
 
+parse_frontmatter_list() {
+  # Parse a YAML list field from frontmatter, outputting one item per line.
+  # Returns 1 if the field is not found or empty.
+  local file="$1"
+  local field="$2"
+  local in_fm=false found_field=false has_items=false
+  while IFS= read -r line; do
+    if [[ "$line" == "---" ]]; then
+      if $in_fm; then
+        break
+      else
+        in_fm=true
+        continue
+      fi
+    fi
+    if $in_fm; then
+      if $found_field; then
+        # Check for list items (  - value)
+        if [[ "$line" =~ ^[[:space:]]*-[[:space:]]+(.*) ]]; then
+          local item="${BASH_REMATCH[1]}"
+          item="${item## }"
+          item="${item%% }"
+          echo "$item"
+          has_items=true
+          continue
+        fi
+        # Non-list-item line means the list ended
+        break
+      fi
+      local trimmed="${line#"${line%%[![:space:]]*}"}"
+      if [[ "$trimmed" =~ ^"$field": ]]; then
+        local inline="${trimmed#"$field":}"
+        inline="${inline## }"
+        # Handle inline list format: [item1, item2]
+        if [[ "$inline" =~ ^\[.*\]$ ]]; then
+          inline="${inline#\[}"
+          inline="${inline%\]}"
+          if [[ -n "$inline" ]]; then
+            echo "$inline" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | while IFS= read -r item; do
+              [[ -n "$item" ]] && echo "$item"
+            done
+            has_items=true
+          fi
+          break
+        fi
+        # Empty value or [] means start looking for list items on next lines
+        if [[ -z "$inline" || "$inline" == "[]" ]]; then
+          if [[ "$inline" == "[]" ]]; then
+            break
+          fi
+          found_field=true
+          continue
+        fi
+        # Single scalar value (not a list)
+        echo "$inline"
+        has_items=true
+        break
+      fi
+    fi
+  done < "$file"
+  $has_items && return 0 || return 1
+}
+
 sanitize_filename() {
   local name="$1"
   # Replace underscores with hyphens
@@ -229,6 +292,8 @@ transform_frontmatter() {
   local name="" description="" type="" in_frontmatter=false
   local status="" last_validated="" superseded_by="" questioned_reason=""
   local referenced_count="" last_referenced=""
+  local -a contexts_list=()
+  local in_contexts_list=false
 
   while IFS= read -r line; do
     if [[ "$line" == "---" ]]; then
@@ -242,6 +307,20 @@ transform_frontmatter() {
 
     if $in_frontmatter; then
       local trimmed="${line#"${line%%[![:space:]]*}"}"
+
+      # Handle contexts list continuation
+      if $in_contexts_list; then
+        if [[ "$trimmed" =~ ^-[[:space:]]+(.*) ]]; then
+          local ctx_item="${BASH_REMATCH[1]}"
+          ctx_item="${ctx_item## }"
+          ctx_item="${ctx_item%% }"
+          contexts_list+=("$ctx_item")
+          continue
+        else
+          in_contexts_list=false
+        fi
+      fi
+
       case "$trimmed" in
         name:*)
           name="${trimmed#name:}"
@@ -278,6 +357,23 @@ transform_frontmatter() {
         last-referenced:*)
           last_referenced="${trimmed#last-referenced:}"
           last_referenced="${last_referenced## }"
+          ;;
+        contexts:*)
+          local ctx_inline="${trimmed#contexts:}"
+          ctx_inline="${ctx_inline## }"
+          if [[ "$ctx_inline" =~ ^\[.*\]$ ]]; then
+            ctx_inline="${ctx_inline#\[}"
+            ctx_inline="${ctx_inline%\]}"
+            if [[ -n "$ctx_inline" ]]; then
+              while IFS= read -r ctx_item; do
+                ctx_item="${ctx_item## }"
+                ctx_item="${ctx_item%% }"
+                [[ -n "$ctx_item" ]] && contexts_list+=("$ctx_item")
+              done <<< "$(echo "$ctx_inline" | tr ',' '\n')"
+            fi
+          elif [[ -z "$ctx_inline" ]]; then
+            in_contexts_list=true
+          fi
           ;;
       esac
     fi
@@ -323,6 +419,12 @@ transform_frontmatter() {
   fi
   if [[ -n "$last_referenced" ]]; then
     echo "last-referenced: $last_referenced"
+  fi
+  if [[ ${#contexts_list[@]} -gt 0 ]]; then
+    echo "contexts:"
+    for ctx in "${contexts_list[@]}"; do
+      echo "  - $ctx"
+    done
   fi
   echo "---"
 }
@@ -699,6 +801,53 @@ generate_moc() {
   } > "$moc_file"
 }
 
+tag_memory_contexts() {
+  # Tag referenced memory files with the detected activity type.
+  # Called after track_activation() to piggyback on the same active-project detection.
+  # Skips tagging if activity type is empty or "general".
+  local activity_type
+  activity_type=$(detect_activity_type)
+
+  # Skip if no activity type detected or if it's "general"
+  if [[ -z "$activity_type" || "$activity_type" == "general" ]]; then
+    return 0
+  fi
+
+  local active_projects
+  active_projects=$(detect_active_projects)
+
+  if [[ -z "$active_projects" ]]; then
+    return 0
+  fi
+
+  local tagged=0
+  while IFS= read -r mem_dir; do
+    while IFS= read -r file; do
+      local status=""
+      local in_fm=false
+      while IFS= read -r line; do
+        if [[ "$line" == "---" ]]; then
+          if $in_fm; then break; else in_fm=true; continue; fi
+        fi
+        if $in_fm; then
+          local trimmed="${line#"${line%%[![:space:]]*}"}"
+          case "$trimmed" in
+            status:*) status="${trimmed#status:}"; status="${status## }" ;;
+          esac
+        fi
+      done < "$file"
+      # Skip questioned memories (same filter as track_activation)
+      [[ "$status" == "questioned" ]] && continue
+      update_contexts_field "$file" "$activity_type"
+      tagged=$((tagged + 1))
+    done < <(find "$mem_dir" -maxdepth 1 -name "*.md" -type f ! -name "MEMORY.md" 2>/dev/null)
+  done <<< "$active_projects"
+
+  if [[ $tagged -gt 0 ]]; then
+    echo "$tagged memories context-tagged with '$activity_type'"
+  fi
+}
+
 detect_active_projects() {
   local last_sync_ts=0
   if [[ -f "$LAST_SYNC_FILE" ]]; then
@@ -795,6 +944,109 @@ update_activation_fields() {
     }
     { print }
   ' "$file" > "$tmp" && mv "$tmp" "$file" || { rm -f "$tmp"; return 1; }
+}
+
+update_contexts_field() {
+  # Add or append an activity type tag to a memory file's contexts list.
+  # Maintains deduplication and respects max_tags_per_memory cap.
+  # EH-002: If frontmatter is malformed, skip with warning.
+  # EH-004: If write fails, skip and continue.
+  local file="$1"
+  local new_tag="$2"
+  local max_tags="${CONTEXTS_MAX_TAGS_MEMORY:-8}"
+
+  # Validate inputs
+  [[ -z "$new_tag" || -z "$file" || ! -f "$file" ]] && return 0
+
+  # Validate tag against controlled vocabulary (FR-008)
+  if [[ ${#CONTEXTS_VOCABULARY[@]} -gt 0 ]]; then
+    local valid=false
+    for v in "${CONTEXTS_VOCABULARY[@]}"; do
+      if [[ "$v" == "$new_tag" ]]; then
+        valid=true
+        break
+      fi
+    done
+    if ! $valid; then
+      echo "WARNING: skipping invalid context tag '$new_tag' (not in vocabulary)" >&2
+      return 0
+    fi
+  fi
+
+  # Check if file has valid frontmatter
+  local first_line
+  first_line=$(head -1 "$file" 2>/dev/null)
+  if [[ "$first_line" != "---" ]]; then
+    echo "WARNING: skipping context tagging for $(basename "$file"): no frontmatter" >&2
+    return 0
+  fi
+
+  # Read existing contexts
+  local -a existing=()
+  while IFS= read -r ctx; do
+    existing+=("$ctx")
+  done < <(parse_frontmatter_list "$file" "contexts" 2>/dev/null || true)
+
+  # Check for duplicates
+  for ctx in "${existing[@]}"; do
+    if [[ "$ctx" == "$new_tag" ]]; then
+      return 0  # Already present
+    fi
+  done
+
+  # Build new list: append the new tag
+  existing+=("$new_tag")
+
+  # Enforce cap: evict oldest (first) entries if over max
+  while [[ ${#existing[@]} -gt $max_tags ]]; do
+    existing=("${existing[@]:1}")
+  done
+
+  # Write updated contexts using awk
+  local tmp
+  tmp=$(mktemp "${file}.XXXXXX") || {
+    echo "WARNING: failed to create temp file for context tagging: $(basename "$file")" >&2
+    return 0
+  }
+
+  # Build the new contexts YAML block
+  local ctx_block=""
+  for ctx in "${existing[@]}"; do
+    ctx_block="${ctx_block}  - ${ctx}\n"
+  done
+
+  awk -v ctx_block="$ctx_block" '
+    BEGIN { in_fm=0; fm_count=0; ctx_written=0; in_old_ctx=0 }
+    /^---$/ {
+      fm_count++
+      if (fm_count == 1) { in_fm=1; print; next }
+      if (fm_count == 2) {
+        in_fm=0
+        if (!ctx_written) {
+          printf "contexts:\n"
+          printf "%s", ctx_block
+          ctx_written=1
+        }
+        print; next
+      }
+    }
+    in_fm && /^contexts:/ {
+      in_old_ctx=1
+      printf "contexts:\n"
+      printf "%s", ctx_block
+      ctx_written=1
+      next
+    }
+    in_fm && in_old_ctx {
+      if (/^[[:space:]]*-[[:space:]]/) { next }
+      in_old_ctx=0
+    }
+    { print }
+  ' "$file" > "$tmp" && mv "$tmp" "$file" || {
+    rm -f "$tmp"
+    echo "WARNING: failed to write contexts for $(basename "$file")" >&2
+    return 0
+  }
 }
 
 flag_memory_questioned() {
@@ -920,6 +1172,119 @@ read_config_field() {
   fi
 }
 
+# --- Context-aware surfacing configuration ---
+# Globals populated by read_contexts_config()
+CONTEXTS_VOCABULARY=()
+declare -A CONTEXTS_SKILL_MAP
+CONTEXTS_MAX_TAGS_MEMORY=8
+CONTEXTS_MAX_TAGS_ENTRY=5
+
+read_contexts_config() {
+  local config_file
+  config_file="$(dirname "$(dirname "$(dirname "${BASH_SOURCE[0]}")")")/memory/knowledge/config.yaml"
+
+  # Apply env var overrides first (these always win)
+  CONTEXTS_MAX_TAGS_MEMORY="${CONTEXTS_MAX_TAGS_PER_MEMORY:-8}"
+  CONTEXTS_MAX_TAGS_ENTRY="${CONTEXTS_MAX_TAGS_PER_ENTRY:-5}"
+
+  if [[ ! -f "$config_file" ]]; then
+    # EH-003: Fall back to hardcoded defaults
+    CONTEXTS_VOCABULARY=(writing debugging reviewing implementing configuring planning researching refactoring)
+    return 0
+  fi
+
+  # Parse vocabulary list from contexts section
+  local in_contexts=false in_vocab=false in_mapping=false
+  local parsed_max_memory="" parsed_max_entry=""
+  while IFS= read -r line; do
+    # Detect contexts section start
+    if [[ "$line" =~ ^contexts: ]]; then
+      in_contexts=true
+      in_vocab=false
+      in_mapping=false
+      continue
+    fi
+
+    # Exit contexts section on a new top-level key
+    if $in_contexts && [[ "$line" =~ ^[a-zA-Z_] ]] && [[ ! "$line" =~ ^[[:space:]] ]]; then
+      in_contexts=false
+      in_vocab=false
+      in_mapping=false
+      continue
+    fi
+
+    if ! $in_contexts; then
+      continue
+    fi
+
+    local trimmed="${line#"${line%%[![:space:]]*}"}"
+
+    # Detect sub-sections within contexts
+    if [[ "$trimmed" =~ ^vocabulary: ]]; then
+      in_vocab=true
+      in_mapping=false
+      continue
+    fi
+    if [[ "$trimmed" =~ ^skill_mapping: ]]; then
+      in_mapping=true
+      in_vocab=false
+      continue
+    fi
+    if [[ "$trimmed" =~ ^max_tags_per_memory: ]]; then
+      parsed_max_memory="${trimmed#max_tags_per_memory:}"
+      parsed_max_memory="${parsed_max_memory## }"
+      in_vocab=false
+      in_mapping=false
+      continue
+    fi
+    if [[ "$trimmed" =~ ^max_tags_per_entry: ]]; then
+      parsed_max_entry="${trimmed#max_tags_per_entry:}"
+      parsed_max_entry="${parsed_max_entry## }"
+      in_vocab=false
+      in_mapping=false
+      continue
+    fi
+
+    # Parse vocabulary items
+    if $in_vocab && [[ "$trimmed" =~ ^-[[:space:]]+(.*) ]]; then
+      local vocab_item="${BASH_REMATCH[1]}"
+      vocab_item="${vocab_item## }"
+      vocab_item="${vocab_item%% }"
+      CONTEXTS_VOCABULARY+=("$vocab_item")
+      continue
+    fi
+
+    # Parse skill_mapping items
+    if $in_mapping && [[ "$trimmed" =~ ^\"([^\"]+)\":[[:space:]]*(.*) ]]; then
+      local skill_pattern="${BASH_REMATCH[1]}"
+      local activity_type="${BASH_REMATCH[2]}"
+      activity_type="${activity_type## }"
+      activity_type="${activity_type%% }"
+      CONTEXTS_SKILL_MAP["$skill_pattern"]="$activity_type"
+      continue
+    fi
+
+    # Exit sub-sections on new non-list key
+    if ($in_vocab || $in_mapping) && [[ -n "$trimmed" ]] && [[ ! "$trimmed" =~ ^- ]] && [[ ! "$trimmed" =~ ^\" ]]; then
+      in_vocab=false
+      in_mapping=false
+    fi
+  done < "$config_file"
+
+  # Apply config values if env vars didn't override
+  if [[ -z "${CONTEXTS_MAX_TAGS_PER_MEMORY:-}" ]] && [[ -n "$parsed_max_memory" ]]; then
+    CONTEXTS_MAX_TAGS_MEMORY="$parsed_max_memory"
+  fi
+  if [[ -z "${CONTEXTS_MAX_TAGS_PER_ENTRY:-}" ]] && [[ -n "$parsed_max_entry" ]]; then
+    CONTEXTS_MAX_TAGS_ENTRY="$parsed_max_entry"
+  fi
+
+  # EH-003: Fall back to hardcoded defaults if no vocabulary was parsed
+  if [[ ${#CONTEXTS_VOCABULARY[@]} -eq 0 ]]; then
+    CONTEXTS_VOCABULARY=(writing debugging reviewing implementing configuring planning researching refactoring)
+  fi
+}
+
 parse_concept_membership() {
   local concept_file="$1"
   local in_membership=false
@@ -966,6 +1331,112 @@ parse_insight_projects() {
   done < "$insight_file"
 }
 
+detect_activity_type() {
+  # Detect the current session's activity type by checking which skills were invoked.
+  # Uses CONTEXTS_SKILL_MAP (populated by read_contexts_config()) to map skill patterns
+  # to activity types. Returns the matched activity type or empty string if none detected.
+  # EH-001: If transcript/context is unavailable, returns empty string without error.
+  # EH-003: If config lacks contexts section, uses empty skill mapping (returns empty).
+
+  # Check for skill invocations from environment or session context.
+  # The CC runtime sets CLAUDE_SKILL_INVOCATIONS or similar context.
+  # We also check the transcript directory for recent skill invocation patterns.
+  local -a invoked_skills=()
+
+  # Method 1: Check environment variable (if CC provides it)
+  if [[ -n "${CLAUDE_SKILL_INVOCATIONS:-}" ]]; then
+    while IFS= read -r skill; do
+      skill="${skill## }"
+      skill="${skill%% }"
+      [[ -n "$skill" ]] && invoked_skills+=("$skill")
+    done <<< "$(echo "$CLAUDE_SKILL_INVOCATIONS" | tr ',' '\n')"
+  fi
+
+  # Method 2: Check for transcript files with skill invocation patterns
+  if [[ ${#invoked_skills[@]} -eq 0 ]]; then
+    local transcript_dir="$HOME/.local/share/cc-deck/transcripts"
+    if [[ -d "$transcript_dir" ]]; then
+      # Find the most recent transcript (within last 10 minutes)
+      local recent_transcript
+      recent_transcript=$(find "$transcript_dir" -name "*.txt" -newer "$LAST_SYNC_FILE" -type f 2>/dev/null | sort -r | head -1)
+      if [[ -n "$recent_transcript" && -f "$recent_transcript" ]]; then
+        # Look for skill invocation patterns like /skill:name or Skill: name
+        while IFS= read -r skill; do
+          [[ -n "$skill" ]] && invoked_skills+=("$skill")
+        done < <(grep -oE '/(blog|copyedit|prose|code-review|simplify|systematic-debugging|speckit-spex|speckit-implement|speckit-plan|rosa|deep-research|memory)[a-z:-]*' "$recent_transcript" 2>/dev/null | sed 's|^/||' | sort -u || true)
+      fi
+    fi
+  fi
+
+  # If no skills detected, default to "general" per FR-004
+  if [[ ${#invoked_skills[@]} -eq 0 ]]; then
+    echo "general"
+    return 0
+  fi
+
+  # Map invoked skills to activity types using CONTEXTS_SKILL_MAP
+  local -A matched_types
+  for skill in "${invoked_skills[@]}"; do
+    for pattern in "${!CONTEXTS_SKILL_MAP[@]}"; do
+      if [[ "$skill" == "$pattern"* || "$skill" == *"$pattern"* ]]; then
+        local activity="${CONTEXTS_SKILL_MAP[$pattern]}"
+        matched_types["$activity"]=1
+        break
+      fi
+    done
+  done
+
+  # Return the first matched activity type (deterministic: alphabetical)
+  # Default to "general" if skills were found but none mapped (FR-004)
+  if [[ ${#matched_types[@]} -gt 0 ]]; then
+    printf '%s\n' "${!matched_types[@]}" | sort | head -1
+  else
+    echo "general"
+  fi
+}
+
+format_context_hint() {
+  # Build the "(when: tag1, tag2)" suffix for a knowledge entry.
+  # Reads contexts from the given file, sorts alphabetically, caps at max_tags_per_entry.
+  # Returns empty string if no contexts found.
+  local file="$1"
+  local max_tags="${CONTEXTS_MAX_TAGS_ENTRY:-5}"
+
+  local -a ctx_tags=()
+  while IFS= read -r tag; do
+    ctx_tags+=("$tag")
+  done < <(parse_frontmatter_list "$file" "contexts" 2>/dev/null || true)
+
+  [[ ${#ctx_tags[@]} -eq 0 ]] && return 0
+
+  # Sort alphabetically
+  local -a sorted=()
+  while IFS= read -r tag; do
+    sorted+=("$tag")
+  done < <(printf '%s\n' "${ctx_tags[@]}" | sort)
+
+  # Cap at max_tags_per_entry
+  local -a capped=()
+  local i=0
+  for tag in "${sorted[@]}"; do
+    [[ $i -ge $max_tags ]] && break
+    capped+=("$tag")
+    i=$((i + 1))
+  done
+
+  # Format as "(when: tag1, tag2)"
+  local hint=""
+  for tag in "${capped[@]}"; do
+    if [[ -z "$hint" ]]; then
+      hint="$tag"
+    else
+      hint="$hint, $tag"
+    fi
+  done
+
+  echo " (when: $hint)"
+}
+
 build_knowledge_entries() {
   local cfg_concepts_dir
   cfg_concepts_dir=$(read_config_field concepts_dir || true)
@@ -985,7 +1456,9 @@ build_knowledge_entries() {
       cdesc=$(parse_frontmatter_field "$cfile" "description" || true)
       [[ -z "$cname" ]] && continue
 
-      local entry="- [$cname]($cfile) — $cdesc"
+      local ctx_hint
+      ctx_hint=$(format_context_hint "$cfile")
+      local entry="- [$cname]($cfile) — $cdesc${ctx_hint}"
 
       while IFS= read -r proj; do
         [[ -z "$proj" ]] && continue
@@ -1019,9 +1492,10 @@ build_knowledge_entries() {
             child_name="${child_name%% }"
             local child_file="$concepts_dir/${child_name}.md"
             if [[ -f "$child_file" ]]; then
-              local child_desc
+              local child_desc child_ctx_hint
               child_desc=$(parse_frontmatter_field "$child_file" "description" || true)
-              local child_entry="- [$child_name]($child_file) — $child_desc"
+              child_ctx_hint=$(format_context_hint "$child_file")
+              local child_entry="- [$child_name]($child_file) — $child_desc${child_ctx_hint}"
               # Add child concept to all projects where parent is relevant
               for proj in "${!KNOWLEDGE_MAP[@]}"; do
                 if echo "${KNOWLEDGE_MAP[$proj]}" | grep -qF "[$cname]"; then
@@ -1046,7 +1520,9 @@ build_knowledge_entries() {
       idesc=$(parse_frontmatter_field "$ifile" "description" || true)
       [[ -z "$iname" ]] && continue
 
-      local entry="- [$iname]($ifile) — $idesc"
+      local ictx_hint
+      ictx_hint=$(format_context_hint "$ifile")
+      local entry="- [$iname]($ifile) — $idesc${ictx_hint}"
 
       while IFS= read -r proj; do
         [[ -z "$proj" ]] && continue
@@ -1258,8 +1734,14 @@ main() {
   # Ensure lock is released on any exit (error, signal, or normal)
   trap release_lock EXIT
 
+  # Load context-aware surfacing configuration
+  read_contexts_config
+
   # Track activation for memories in projects that had sessions
   track_activation
+
+  # Tag referenced memories with detected activity type
+  tag_memory_contexts
 
   # Run staleness detection before sync so flagged files are synced in one pass
   local age_count inactive_count

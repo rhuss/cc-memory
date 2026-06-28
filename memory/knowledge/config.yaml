@@ -25,3 +25,37 @@ staleness:
 distillation:
   suggestion_threshold: 20
   concepts_dir: concepts
+
+# Context-aware surfacing settings
+contexts:
+  # Controlled vocabulary of valid activity types
+  vocabulary:
+    - writing
+    - debugging
+    - reviewing
+    - implementing
+    - configuring
+    - planning
+    - researching
+    - refactoring
+
+  # Map skill name patterns to activity types
+  # Patterns are matched as prefixes against invoked skill names
+  skill_mapping:
+    "blog:": writing
+    "copyedit:": reviewing
+    "prose:": writing
+    "code-review": reviewing
+    "simplify": refactoring
+    "systematic-debugging": debugging
+    "speckit-spex": planning
+    "speckit-implement": implementing
+    "speckit-plan": planning
+    "rosa:": configuring
+    "deep-research": researching
+
+  # Maximum context tags per memory file (override: CONTEXTS_MAX_TAGS_PER_MEMORY)
+  max_tags_per_memory: 8
+
+  # Maximum context tags displayed per knowledge entry (override: CONTEXTS_MAX_TAGS_PER_ENTRY)
+  max_tags_per_entry: 5

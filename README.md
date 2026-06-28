@@ -243,6 +243,28 @@ Concepts and insights live in the Obsidian vault. To make them available in CC s
 
 Each entry is one line. Claude sees these at session start and reads the full file when the situation matches.
 
+### Context-aware hints
+
+Knowledge entries can include context hints that describe when a concept is most relevant:
+
+```markdown
+- [verify-before-act](path) — Read current state before acting (when: debugging, implementing)
+- [search-before-create](path) — Search for existing entities before creating new ones (when: implementing, refactoring)
+```
+
+The `(when: ...)` suffix tells Claude which activity types make this concept relevant. If you're in a writing session, Claude can skip concepts tagged only with `debugging`. This reduces token overhead without losing information.
+
+Context tags use a controlled vocabulary of 8 activity types: `writing`, `debugging`, `reviewing`, `implementing`, `configuring`, `planning`, `researching`, `refactoring`. The vocabulary and skill-to-activity-type mappings are configurable in `config.yaml`.
+
+**How context tags accumulate**:
+
+1. At session end, the sync hook detects the session's activity type from skill invocations (e.g., invoking `systematic-debugging` maps to `debugging`)
+2. Referenced memories gain the detected activity type in their `contexts` frontmatter field (capped at 8 tags per memory)
+3. During distillation, member memory contexts are aggregated to concept level using frequency-based filtering (tags must appear in 2+ members for concepts with 3+ members)
+4. Knowledge entries display the concept's context tags as `(when: ...)` hints
+
+Concepts and insights without `contexts` fields appear without hints (backward compatible).
+
 **Project-relevance filtering**: A concept only appears in a project's MEMORY.md if that project has memories in the concept's membership list. No participation, no Knowledge section.
 
 ## Obsidian Integration
@@ -281,6 +303,8 @@ The sync pipeline produces a browsable knowledge base in your Obsidian vault.
 | `MEMORY_SYNC_FORCE` | unset | Set to `1` for full sync |
 | `STALENESS_INACTIVE_NO_REFS_DAYS` | `60` | Days before flagging zero-reference memories |
 | `STALENESS_ACTIVE_PROTECTION_DAYS` | `30` | Days of recent reference that protect from staleness |
+| `CONTEXTS_MAX_TAGS_PER_MEMORY` | `8` | Maximum context tags per memory file |
+| `CONTEXTS_MAX_TAGS_PER_ENTRY` | `5` | Maximum context tags displayed per knowledge entry |
 
 ### Config file
 
@@ -303,6 +327,24 @@ staleness:
 distillation:
   suggestion_threshold: 20
   concepts_dir: concepts
+
+contexts:
+  vocabulary:
+    - writing
+    - debugging
+    - reviewing
+    - implementing
+    - configuring
+    - planning
+    - researching
+    - refactoring
+  skill_mapping:
+    "blog:": writing
+    "systematic-debugging": debugging
+    "speckit-implement": implementing
+    # ... see config.yaml for full mapping
+  max_tags_per_memory: 8
+  max_tags_per_entry: 5
 ```
 
 Environment variables override config file values.
