@@ -24,6 +24,40 @@ The result is **concepts**: named abstractions distilled from concrete experienc
 | Obsidian integration | Browsable knowledge base with wikilinks and Map of Content | No knowledge browsing layer |
 | No infrastructure | File-based, runs locally, no database or API server | Often requires Redis, Neo4j, or cloud services |
 
+## Why File-Based Memory Works
+
+cc-memory stores everything as markdown files with YAML frontmatter. No database. No vector store. No API server. This is a deliberate design choice, not a limitation.
+
+**You can read and fix your memories.** Every memory is a `.md` file you can open in any editor. Run `rg "testing" ~/.claude/projects/*/memory/` to find every memory about testing across all projects. Fix a wrong memory with your editor. Try doing that with embeddings in a vector database.
+
+**Memories work with git.** They are files in `~/.claude/projects/`, and the Obsidian copies live in your vault. You can diff what changed between sessions, revert a bad batch of memories, or track how your knowledge evolved over months. Version history comes for free.
+
+**No infrastructure to maintain.** cc-memory runs entirely on your machine with tools you already have: bash, awk, sed, and Claude Code. No Redis instance. No API keys. No cloud service that might go down or change its pricing. Works on an airplane.
+
+**Markdown is the native language of LLMs.** Claude reads markdown better than any other format. There is no serialization layer, no schema mapping, no ORM equivalent. The file Claude reads is the file you edit. What you see is what Claude gets.
+
+**Your existing tools already work.** Pipe memories through `jq`. Search them with `rg`. Transform them with `awk`. Open them in Obsidian and build dashboards. Write a shell script that processes your memory corpus. The unix philosophy applies: small tools, plain text, composition.
+
+**Your data survives this plugin.** If you stop using cc-memory tomorrow, every memory is still a readable markdown file with structured frontmatter. Your Obsidian vault still has the synced copies with wikilinks. Nothing is locked in a proprietary format or a running process. The worst case is that your files stop getting new features, not that they become unreadable.
+
+## Value Over Built-in Claude Code Memory
+
+Claude Code has a built-in auto-memory system. It works out of the box with zero configuration. That matters, and cc-memory does not replace it. cc-memory sits on top of it, transforming what it produces.
+
+Here is what the built-in system does not do:
+
+**No lifecycle management.** Built-in memories accumulate. After a few months of active use, you have 200+ memory files across your projects. Some are stale. Some contradict each other. Some say the same thing in different words. There is no mechanism to flag, clean up, or consolidate them. cc-memory adds staleness detection (flags memories you never reference), triage (inbox-zero cleanup workflow), and distillation (merges duplicates, resolves contradictions).
+
+**No cross-project learning.** What you learn in your Go project stays in your Go project. Your Python CLI and your React dashboard each have their own feedback memories, and the built-in system never notices that "always verify config before calling a tool" appears in all three. cc-memory detects these patterns and promotes them to concepts that surface across every project.
+
+**No usage signals.** The built-in system treats a memory written yesterday and a memory written eight months ago the same way. cc-memory tracks activation: how often each memory is referenced, when it was last used. A memory referenced 15 times last month stays protected. A memory never referenced since creation gets flagged after 60 days. The staleness detector uses real usage data, not just age.
+
+**No context filtering.** Built-in MEMORY.md loads everything at session start. Every entry gets the same weight. cc-memory adds context hints to knowledge entries. When you are debugging, concepts tagged with `(when: debugging)` stand out. Concepts tagged only with `(when: writing)` can be skipped. Claude spends tokens on what matters for the current task.
+
+**No browsable knowledge base.** Built-in memories are scattered across `~/.claude/projects/` directories. You can find them if you know where to look, but there is no overview, no search, no connections between them. cc-memory syncs everything to an Obsidian vault with wikilinks, a Map of Content, concept relationship graphs, and a review dashboard for questioned memories. Your AI's accumulated knowledge becomes something you can browse, search, and build on.
+
+**The trade-off is real.** Built-in auto-memory is zero-config. You do nothing and it works. cc-memory adds a plugin to install, a sync hook that runs at session end, and commands you run periodically (`/memory:distill`, `/memory:triage`). If you work on a single project and rarely accumulate more than a dozen memories, built-in memory is probably enough. cc-memory pays off when you work across multiple projects, accumulate memories faster than you can review them, and want your AI to learn from patterns that span your whole workflow.
+
 ## How It Works
 
 ### The knowledge pipeline
