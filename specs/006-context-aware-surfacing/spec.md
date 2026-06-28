@@ -77,6 +77,24 @@ As a cc-memory user, I want insight files (cross-project analysis notes) to also
 - What happens when the session activity type cannot be determined? The sync hook skips context tagging for that session (no-op, does not add tags).
 - What happens when a memory's `contexts` list grows very large over time? Cap at 8 tags per memory; drop the least-recently-added tag when adding a new one.
 - What happens during the first sync after this feature is deployed? Existing memories and concepts lack `contexts` fields, so knowledge entries appear without context hints (same as today). Context data accumulates over subsequent sessions.
+- What happens when two sync runs execute concurrently and both try to update the same memory's `contexts` field? The existing atomic locking mechanism (per the constitution's idempotent sync requirement) prevents concurrent writes. If a lock cannot be acquired, the sync run skips context tagging for that file and retries on the next run.
+
+---
+
+### Out of Scope
+
+- Automatic pruning or expiration of stale context tags (tags persist until the cap forces eviction).
+- Context-based automatic memory deletion or archival.
+- Multi-user or team-level context tracking (contexts reflect a single user's activity patterns).
+- Weighting or ranking knowledge entries by context relevance score (hints are advisory text only).
+
+## Error Handling
+
+- **EH-001**: If the session transcript cannot be parsed or is unavailable, the sync hook MUST skip context tagging entirely for that session and proceed with the rest of the sync operation (no-op for context, not a fatal error).
+- **EH-002**: If a memory file has malformed frontmatter that cannot be parsed, the sync hook MUST skip updating that file's `contexts` field, log a warning, and continue processing other files. The malformed file MUST NOT be modified.
+- **EH-003**: If the `contexts` section is missing from config.yaml, the sync hook MUST use the default vocabulary and an empty skill mapping (defaulting all activity detection to "general"). No error is raised.
+- **EH-004**: If a frontmatter write fails (e.g., file permissions), the sync hook MUST skip that file and continue. Data integrity of the original file MUST be preserved.
+- **EH-005**: If the distill command encounters a concept with member memories that have conflicting or unparseable `contexts` fields, it MUST skip context derivation for that concept and report the issue, rather than writing partial or incorrect data.
 
 ## Requirements
 
@@ -92,6 +110,7 @@ As a cc-memory user, I want insight files (cross-project analysis notes) to also
 - **FR-008**: Context tags MUST use a controlled vocabulary of activity types: `writing`, `debugging`, `reviewing`, `implementing`, `configuring`, `planning`, `researching`, `refactoring`. The vocabulary and skill-to-activity-type mappings MUST be stored in config.yaml under a `contexts` section.
 - **FR-009**: All new frontmatter fields MUST be optional and backward compatible. Memories, concepts, and insights without `contexts` fields MUST continue to work with all existing commands.
 - **FR-010**: Knowledge entries for insight files MUST follow the same context hint format as concept entries.
+- **FR-011**: If the `contexts` section in config.yaml is missing or malformed, the sync hook MUST fall back to the hardcoded default vocabulary and an empty skill mapping. This MUST NOT cause the sync to fail.
 
 ### Key Entities
 
@@ -104,7 +123,7 @@ As a cc-memory user, I want insight files (cross-project analysis notes) to also
 ### Measurable Outcomes
 
 - **SC-001**: After 10+ sync runs across varied session types, concept files accumulate context tags that reflect their actual usage patterns (at least 3 of 5 concepts have non-empty `contexts` fields).
-- **SC-002**: Knowledge entries with context hints allow Claude to skip reading irrelevant concept files, reducing token consumption on session start by filtering based on the hint text.
+- **SC-002**: Knowledge entries with context hints provide sufficient information for Claude to determine relevance without reading the linked concept file. Verification: given 5 concept files with context hints, Claude correctly identifies which concepts to read for a given task type in at least 4 of 5 cases based on the hint alone.
 - **SC-003**: All existing memories, concepts, and insights without `contexts` fields continue to work without modification (zero migration required).
 - **SC-004**: The context hint text in knowledge entries adds no more than 30 characters per entry on average (keeping MEMORY.md compact).
 - **SC-005**: The sync hook's context detection and tagging adds less than 1 second of overhead per session end.
