@@ -8,9 +8,9 @@ Claude Code's built-in auto-memory writes flat files. They accumulate without ma
 
 Most agent memory systems optimize for *retrieval*: store things, find similar things later. cc-memory optimizes for *understanding*: it detects that "always read config before invoking a tool" and "validate the OG image before posting to social media" are instances of the same structural pattern, despite having nothing in common on the surface.
 
-This is inspired by Hofstadter and Sander's *Surfaces and Essences*, which argues that analogy-making (recognizing structural similarity across different domains) is the core cognitive act. cc-memory uses Claude itself as the analogy engine: the LLM reads your accumulated memories and finds the patterns that connect them.
+The loose inspiration is Hofstadter and Sander's *Surfaces and Essences*, which argues that analogy-making is the core cognitive act. Their work describes concepts as fluid, constantly shifting things that reshape themselves every time they encounter a new situation. cc-memory borrows one narrow idea from that: recognizing structural similarity across different domains. But the implementation is far more rigid than anything Hofstadter would endorse. Concepts here are named files with fixed membership lists and YAML frontmatter. They do not slide, blend, or re-categorize themselves on the fly the way Hofstadter's mental categories do. This is not an implementation of his theory. It is a pragmatic system that picked up one useful aspect and mapped it onto a domain where markdown files and shell scripts are the medium, and that medium cannot reflect the full dynamic nature of what *Surfaces and Essences* describes.
 
-The result is **concepts**: named abstractions distilled from concrete experiences across your projects. These concepts become part of your working knowledge in every future session.
+cc-memory uses Claude itself as the analogy engine: the LLM reads your accumulated memories and finds the patterns that connect them. The result is **concepts**: named abstractions distilled from concrete experiences across your projects. These concepts become part of your working knowledge in every future session.
 
 ### What you get that other memory systems don't
 
@@ -421,7 +421,7 @@ make reinstall            # Full reinstall
 
 ### Theoretical foundations
 
-- Hofstadter & Sander, *Surfaces and Essences: Analogy as the Fuel and Fire of Thinking* (2013): Concept formation through structural analogy
+- Hofstadter & Sander, *Surfaces and Essences: Analogy as the Fuel and Fire of Thinking* (2013): Loose inspiration for cross-domain pattern detection. The book's vision of fluid, dynamic concepts goes far beyond what this system implements.
 - CoALA: Cognitive Architectures for Language Agents (Princeton, 2023): Working/episodic/semantic/procedural memory taxonomy
 - semantic-memory (ACT-R activation model): Inspiration for activation tracking
 - MemOS (MemCube metadata model): Inspiration for provenance tracking
