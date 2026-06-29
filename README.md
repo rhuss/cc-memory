@@ -135,28 +135,34 @@ This data feeds three systems:
 
 ### Installation
 
+**Option A: From the marketplace** (recommended)
+
+```
+/plugin marketplace add rhuss/cc-rhuss-marketplace
+/plugin install memory@cc-rhuss-marketplace
+```
+
+After installing, run `/memory:sync` once. The skill checks whether the SessionEnd hook is registered and offers to set it up if it is missing.
+
+**Option B: From source**
+
 ```bash
 git clone https://github.com/rhuss/cc-memory.git
 cd cc-memory
 make install
 ```
 
-`make install` registers the plugin marketplace, installs the plugin into Claude Code, and adds the SessionEnd sync hook to `~/.claude/settings.json`. The install is idempotent. Run it again after pulling updates.
+`make install` registers a local marketplace, installs the plugin, and adds the SessionEnd sync hook to `~/.claude/settings.json`. The install is idempotent. Run it again after pulling updates.
 
-After installing, remove these sections from your global `~/.claude/CLAUDE.md` if they exist. The plugin injects them automatically:
+### Post-install
+
+After installing (either method), remove these sections from your global `~/.claude/CLAUDE.md` if they exist. The plugin injects them automatically:
 
 - **Memory Lifecycle Awareness** (status FSM and last-validated instructions)
 - **Cross-Project Insights** (auto-detection trigger and insight format)
 - **Entity Resolution for Memories** (search-before-create flow)
 
-Verify the installation:
-
-```bash
-make check-hook    # Confirm the SessionEnd hook is registered
-make validate      # Validate plugin manifests
-```
-
-In a new CC session, run `/memory:lint` to confirm the plugin is loaded.
+Verify the plugin is loaded by running `/memory:lint` in a new CC session.
 
 ### How it integrates with Claude Code
 
