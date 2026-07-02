@@ -1,12 +1,14 @@
 # Brainstorm Overview
 
-Last updated: 2026-06-26
+Last updated: 2026-07-02
 
 ## Active Sessions
 
 | # | Date | Topic | Status | Spec |
 |---|------|-------|--------|------|
-| 18 | 2026-06-26 | memory-enrichment-layer | active | - |
+| 18 | 2026-06-26 | memory-enrichment-layer | spec-created | 004, 005, 006 |
+| 19 | 2026-07-02 | global-selective-memory | active | - |
+| 20 | 2026-07-02 | memory-evaluation | active | - |
 
 ## Archived Sessions (attic/)
 
@@ -21,11 +23,13 @@ Last updated: 2026-06-26
 
 ## Open Threads
 
-- How to track memory references during sessions without adding overhead to the sync hook (from #18)
-- Should activation scores live in frontmatter or a separate index file (from #18)
-- Activation decay function: ACT-R power-law vs simpler exponential (from #18)
-- Concept evolution tracking format: append-only section vs separate changelog (from #18)
-- Contradiction-to-concept creation mechanics (from #18)
+- Global MEMORY.md bootstrapping: the file needs to exist before any session, but sync runs at session end (from #19)
+- Cap for global knowledge entries: too many defeats selectivity (from #19)
+- Should workspace navigation be a separate mechanism or folded into global knowledge? (from #19)
+- Can "memory prevented an error" be detected automatically, or does it require human judgment? (from #20)
+- How to isolate memory effect from CLAUDE.md for A/B testing? (from #20)
+- Can Claude Code sessions be run programmatically for evaluation? (from #20)
+- Evaluation approach proposals not yet explored: before/after replay, living instrumentation, corpus analytics, synthetic benchmarks (from #20)
 
 ## Parked Ideas
 
