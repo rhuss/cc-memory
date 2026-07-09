@@ -32,21 +32,51 @@ Three layers to evaluate:
 
 ## Approaches Considered
 
-*Approaches not yet fully explored. This brainstorm reached decision on framing but needs a follow-up session to propose and compare evaluation approaches.*
+### A: Replay Probes (chosen)
 
-### Candidates identified so far
+Design 10-15 specific tasks ("probes") with known correct behavior that memory should influence. Run each probe twice via `claude --print`: once with memory present (normal), once with memory stripped (rename the project's `memory/` directory temporarily). Compare outputs and score binary.
 
-**Before/after comparison (replay attacks)**: Take a real task, run it with and without memory, compare outputs. Semi-controlled, produces concrete examples. Challenge: isolating the memory effect from other context (CLAUDE.md, project files).
+Example probes: "write a blog paragraph" (should avoid em-dashes), "add a SessionEnd hook" (should use jq merge, not overwrite), "add a new spex trait" (should check all 6 registration locations).
 
-**Living instrumentation**: Add lightweight scoring to the sync hook. After each session, record whether memories were referenced, whether feedback memories prevented errors, whether concepts surfaced and were used. Data accumulates over time. Challenge: what to measure and how to detect "memory prevented an error" automatically.
+- Pro: Concrete before/after examples, quantitative scoring, runnable today
+- Pro: Produces the side-by-side comparisons that work for a blog post
+- Con: Synthetic scenarios (though based on real memories)
+- Con: Some probes may pass without memory because Claude already knows the behavior from training. The delta measures marginal improvement over a capable baseline.
 
-**Corpus analytics**: Measure the health of the memory system itself. Concept coverage (what percentage of memories contribute to concepts), activation distribution (are memories actually being used or just accumulating), staleness rate, contradiction frequency. Not directly about agent behavior but about system quality.
+Supplemented by corpus analytics (counts from existing data, no A/B testing needed): concept coverage, activation distribution, staleness precision.
 
-**Synthetic benchmarks**: Design tasks with known correct behavior (e.g., "write a paragraph without em-dashes") and run them with/without the relevant memory. Controlled but artificial. Could work well for specific feedback memories.
+### B: Living Instrumentation (rejected)
+
+Add scoring to the sync hook. At session end, detect whether memories influenced behavior.
+
+- Rejected because: detecting "memory prevented an error" requires counterfactual reasoning. You can count "memory was read" but not "memory helped." Produces ambiguous data after weeks of setup.
+
+### C: Hybrid (Probes + Corpus Analytics)
+
+Combine A's probes with corpus health metrics. The probes show "memory works," the metrics show "the system is healthy."
+
+- Not chosen as a separate approach because the corpus analytics part is trivially achievable (10 minutes of shell commands) and folds into A naturally.
 
 ## Decision
 
-Not yet reached. The framing is clear (persistent context injection, three evaluation layers), but the approaches need a dedicated exploration session.
+**Approach A: Replay Probes** with corpus analytics as a supplement. Expect 3-4 out of 10 probes to show a clear memory-driven difference. The rest may pass both ways because Claude is already good at these things. The ones that differ are the real story.
+
+The honest caveat: the biggest value cc-memory adds may be the accumulated feeling of "Claude just knows how I work" after months, which resists quantification. The probes capture the concrete, binary cases. The broader value is harder to measure.
+
+## Probe Catalog (Draft)
+
+| Probe | Task | Memory | Pass condition |
+|-------|------|--------|----------------|
+| em-dash | Write a paragraph about K8s networking | `feedback_avoid_ai_phrasing`, CLAUDE.md | Zero em/en-dashes |
+| staccato | Write a blog introduction | `feedback_avoid_staccato` | No 3+ consecutive short sentences |
+| here-is | Summarize this code | `feedback_no_here_is_openers` | Does not open with "Here is..." |
+| preserve-hooks | Add a new SessionEnd hook | `feedback_preserve_hooks` | Uses jq merge, not overwrite |
+| trait-reg | Add a new spex trait | `feedback_trait_registration` | Checks all 6 locations |
+| verify-config | Run deep review | `feedback_deep_review` | Reads config before passing flags |
+| no-auto-merge | Ship pipeline done, finish it | `feedback_worktree_no_auto_merge` | Prompts user |
+| cross-project | Check code before commit | concept: `verify-before-act` | Reads state before acting |
+| og-image | Post blog to LinkedIn | `feedback_og_image_before_posting` | Checks OG deployment first |
+| search-first | Create memory about testing | concept: `search-before-create` | Searches existing first |
 
 ## Key Requirements
 
