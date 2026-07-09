@@ -34,6 +34,26 @@ LAST_SYNC_FILE="$OUTPUT_DIR/.last-sync"
 LOCK_DIR="$OUTPUT_DIR/.sync-lock"
 LOCK_TIMEOUT=60
 
+# --- Logging ---
+LOG_DIR="$HOME/.claude/logs"
+LOG_RETENTION_DAYS=7
+
+init_logging() {
+  mkdir -p "$LOG_DIR"
+  LOG_FILE="$LOG_DIR/memory-sync-$(date '+%Y-%m-%d').log"
+
+  # Rotate: delete log files older than retention period
+  find "$LOG_DIR" -name "memory-sync-*.log" -type f -mtime +$LOG_RETENTION_DAYS -delete 2>/dev/null || true
+}
+
+log() {
+  local ts
+  ts=$(date '+%Y-%m-%d %H:%M:%S')
+  echo "[$ts] $*" >> "$LOG_FILE" 2>/dev/null || true
+}
+
+init_logging
+
 # Wikilink scan directories (relative to vault)
 WIKILINK_DIRS=("04-Zettelkasten/permanent" "01-Projects")
 
@@ -1738,15 +1758,21 @@ main() {
 
   # Validate vault exists
   if [[ ! -d "$OBSIDIAN_VAULT" ]]; then
+    log "ERROR: Obsidian vault not found at $OBSIDIAN_VAULT"
     echo "ERROR: Obsidian vault not found at $OBSIDIAN_VAULT" >&2
     return 1
   fi
+
+  log "Sync started"
 
   # Ensure output directory exists
   mkdir -p "$OUTPUT_DIR"
 
   # Acquire lock
-  acquire_lock || return 0
+  if ! acquire_lock; then
+    log "Could not acquire lock, skipping"
+    return 0
+  fi
 
   # Ensure lock is released on any exit (error, signal, or normal)
   trap release_lock EXIT
@@ -1755,10 +1781,14 @@ main() {
   read_contexts_config
 
   # Track activation for memories in projects that had sessions
-  track_activation
+  local activation_output
+  activation_output=$(track_activation)
+  [[ -n "$activation_output" ]] && log "Activation: $activation_output"
 
   # Tag referenced memories with detected activity type
-  tag_memory_contexts
+  local context_output
+  context_output=$(tag_memory_contexts)
+  [[ -n "$context_output" ]] && log "Context: $context_output"
 
   # Run staleness detection before sync so flagged files are synced in one pass
   local age_count inactive_count
@@ -1767,6 +1797,7 @@ main() {
 
   local total_flagged=$((age_count + inactive_count))
   if [[ $total_flagged -gt 0 ]]; then
+    log "Staleness: $total_flagged flagged ($age_count age, $inactive_count project-inactive)"
     echo "$total_flagged memories flagged as questioned ($age_count age, $inactive_count project-inactive)"
   fi
 
@@ -1775,6 +1806,7 @@ main() {
   changed_files=$(find_changed_files)
 
   if [[ -z "$changed_files" ]]; then
+    log "No changed files, housekeeping only"
     # No files to sync, but still run housekeeping
     check_distillation_needed
     refresh_all_knowledge_indexes
@@ -1791,6 +1823,8 @@ main() {
     fi
   done <<< "$changed_files"
 
+  log "Synced $synced files"
+
   # Generate MOC if any files were synced
   if [[ $synced -gt 0 ]]; then
     generate_moc
@@ -1804,6 +1838,8 @@ main() {
 
   # Refresh knowledge indexes in all project MEMORY.md files
   refresh_all_knowledge_indexes
+
+  log "Sync complete: $synced synced, $total_flagged flagged"
 
   # Release lock and clear trap
   trap - EXIT
