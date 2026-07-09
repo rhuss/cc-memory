@@ -62,7 +62,7 @@ mv "$tmp" "$SETTINGS"
 
 # Add current version
 tmp=$(mktemp)
-jq '.hooks.SessionEnd = [{"hooks": [{"type": "command", "command": "'"$EXPECTED_HOOK"'"}]}] + .hooks.SessionEnd' "$SETTINGS" > "$tmp"
+jq '.hooks.SessionEnd = [{"matcher": "", "hooks": [{"type": "command", "command": "'"$EXPECTED_HOOK"'"}]}] + .hooks.SessionEnd' "$SETTINGS" > "$tmp"
 mv "$tmp" "$SETTINGS"
 echo "SessionEnd hook fixed: $EXPECTED_HOOK"
 ```

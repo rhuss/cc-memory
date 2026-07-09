@@ -51,6 +51,6 @@ mv "$tmp" "$SETTINGS"
 
 # Add current hook entry (prepend so it runs before other SessionEnd hooks)
 tmp=$(mktemp)
-jq '.hooks.SessionEnd = [{"hooks": [{"type": "command", "command": "'"$HOOK_CMD"'"}]}] + .hooks.SessionEnd' "$SETTINGS" > "$tmp"
+jq '.hooks.SessionEnd = [{"matcher": "", "hooks": [{"type": "command", "command": "'"$HOOK_CMD"'"}]}] + .hooks.SessionEnd' "$SETTINGS" > "$tmp"
 mv "$tmp" "$SETTINGS"
 echo "SessionEnd sync hook registered: $HOOK_CMD"
