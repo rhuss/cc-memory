@@ -76,5 +76,5 @@ This search-first behavior applies to all memory types (user, feedback, project,
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/006-context-aware-surfacing/plan.md
+at specs/007-python-sync-rewrite/plan.md
 <!-- SPECKIT END -->

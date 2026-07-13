@@ -100,8 +100,8 @@ The script reads a context configuration and tags memories with activity-type la
 ### Functional Requirements
 
 - **FR-001**: Script MUST be a single Python file with `# /// script` inline metadata declaring dependencies
-- **FR-002**: Script MUST be invocable via `uv run scripts/sync-memory-to-obsidian.py` from the SessionEnd hook
-- **FR-003**: Script MUST provide 1:1 functional parity with all 28 functions in the bash version
+- **FR-002**: Script MUST be invocable via `uv run memory/scripts/sync-memory-to-obsidian.py` from the SessionEnd hook
+- **FR-003**: Script MUST provide 1:1 functional parity with all 35 functions in the bash version (34 named functions + main)
 - **FR-004**: Script MUST isolate each processing phase in its own try/except block so that a failure in one phase does not prevent other phases from executing
 - **FR-005**: Script MUST log all operations using Python's `logging` module to daily rotating log files at `~/.claude/logs/memory-sync-YYYY-MM-DD.log`
 - **FR-006**: Script MUST rotate log files by deleting entries older than 7 days
@@ -139,12 +139,18 @@ The script reads a context configuration and tags memories with activity-type la
 - **SC-004**: Zero silent failures: every error is logged with sufficient context to diagnose the root cause without rerunning with debug flags
 - **SC-005**: Frontmatter round-trip accuracy: YAML values including special characters, multiline strings, and nested structures are preserved correctly through parse-transform-emit
 
+## Clarifications
+
+### Session 2026-07-10
+
+- Q: Should the script handle file permission errors specially (e.g., unreadable memory files, read-only vault)? → A: No special handling. The script operates on user-owned files; permission errors surface as standard OS exceptions logged by the phase-level error handling.
+
 ## Assumptions
 
 - Python 3.10+ is available on the user's system (required by `uv`)
 - `uv` is installed and available in the PATH (project standard per CLAUDE.md)
 - The Obsidian vault follows the existing directory structure (`Claude-Memory/` subdirectory with project-named folders)
 - The memory file format (YAML frontmatter delimited by `---`, followed by markdown body) is stable
-- The existing YAML library (`PyYAML`) is sufficient for frontmatter parsing; round-trip preservation of comments is not required since the script transforms frontmatter (adds/modifies fields) rather than preserving it verbatim
+- The existing YAML library (`PyYAML`) is sufficient for frontmatter parsing; round-trip preservation of comments is not required since the script transforms frontmatter (adds/modifies fields) rather than preserving it verbatim. Key ordering in emitted frontmatter is not required to match the original, but a consistent ordering (e.g., alphabetical or definition-order) is preferred for readability
 - The mkdir-based locking mechanism is sufficient for preventing concurrent runs (no need for `fcntl` or external lock libraries)
 - Session transcript files (.jsonl) continue to be stored at `~/.claude/projects/<project-id>/*.jsonl`

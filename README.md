@@ -32,7 +32,7 @@ cc-memory stores everything as markdown files with YAML frontmatter. No database
 
 **Memories work with git.** They are files in `~/.claude/projects/`, and the Obsidian copies live in your vault. You can diff what changed between sessions, revert a bad batch of memories, or track how your knowledge evolved over months. Version history comes for free.
 
-**No infrastructure to maintain.** cc-memory runs entirely on your machine with tools you already have: bash, awk, sed, and Claude Code. No Redis instance. No API keys. No cloud service that might go down or change its pricing. Works on an airplane.
+**No infrastructure to maintain.** cc-memory runs entirely on your machine with tools you already have: Python, `uv`, and Claude Code. No Redis instance. No API keys. No cloud service that might go down or change its pricing. Works on an airplane.
 
 **Markdown is the native language of LLMs.** Claude reads markdown better than any other format. There is no serialization layer, no schema mapping, no ORM equivalent. The file Claude reads is the file you edit. What you see is what Claude gets.
 
@@ -168,7 +168,7 @@ Verify the plugin is loaded by running `/memory:lint` in a new CC session.
 
 cc-memory plugs into Claude Code at three points: a SessionEnd hook, plugin-provided skills, and the MEMORY.md file that Claude reads at session start.
 
-**The SessionEnd hook** is the workhorse. When any Claude Code session ends, Claude Code fires the `SessionEnd` hook defined in `~/.claude/settings.json`. The install script registers `sync-memory-to-obsidian.sh` as a SessionEnd hook command. This script runs outside of Claude, as a plain bash process, every time a session closes. It does not need Claude to execute. The hook:
+**The SessionEnd hook** is the workhorse. When any Claude Code session ends, Claude Code fires the `SessionEnd` hook defined in `~/.claude/settings.json`. The install script registers `sync-memory-to-obsidian.py` as a SessionEnd hook command (invoked via `uv run`). This script runs outside of Claude, as a standalone Python process, every time a session closes. It does not need Claude to execute. The hook:
 
 1. Scans all project memory directories (`~/.claude/projects/*/memory/`) for files modified since the last sync
 2. Copies changed memories to the memory vault, transforming CC frontmatter and injecting wikilinks where memory content matches existing vault notes
@@ -193,7 +193,7 @@ Session starts
 
 Session ends
   └─> Claude Code fires SessionEnd hook
-        └─> sync-memory-to-obsidian.sh runs (bash, not Claude)
+        └─> sync-memory-to-obsidian.py runs (Python, not Claude)
               └─> Syncs to vault, tracks activation, rebuilds Knowledge entries
 ```
 
@@ -457,7 +457,7 @@ make reinstall            # Full reinstall
 
 | Component | Location | Purpose |
 |-----------|----------|---------|
-| Sync script | `memory/scripts/sync-memory-to-obsidian.sh` | SessionEnd hook: sync, activation tracking, staleness detection |
+| Sync script | `memory/scripts/sync-memory-to-obsidian.py` | SessionEnd hook: sync, activation tracking, staleness detection |
 | Distill skill | `memory/skills/distill/SKILL.md` | Two-phase corpus distillation and concept formation |
 | Lint skill | `memory/skills/lint/SKILL.md` | Semantic health check |
 | Triage skill | `memory/skills/triage/SKILL.md` | Inbox-zero triage workflow |

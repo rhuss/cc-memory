@@ -14,7 +14,9 @@ fi
 HOOK_CMD=""
 if [[ -f "$INSTALLED" ]]; then
   INSTALL_PATH=$(jq -r '.plugins["memory@memory-plugin-development"]?[0]?.installPath // empty' "$INSTALLED" 2>/dev/null)
-  if [[ -n "$INSTALL_PATH" && -f "$INSTALL_PATH/scripts/sync-memory-to-obsidian.sh" ]]; then
+  if [[ -n "$INSTALL_PATH" && -f "$INSTALL_PATH/scripts/sync-memory-to-obsidian.py" ]]; then
+    HOOK_CMD="uv run $INSTALL_PATH/scripts/sync-memory-to-obsidian.py"
+  elif [[ -n "$INSTALL_PATH" && -f "$INSTALL_PATH/scripts/sync-memory-to-obsidian.sh" ]]; then
     HOOK_CMD="$INSTALL_PATH/scripts/sync-memory-to-obsidian.sh"
   fi
 fi
