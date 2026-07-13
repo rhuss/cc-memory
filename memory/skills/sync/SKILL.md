@@ -19,7 +19,7 @@ Execute the memory sync pipeline that synchronizes CC memory files to the memory
 Before running the sync, verify that the SessionEnd hook is correctly registered and points to the current plugin version. Run this check silently and only report problems.
 
 ```bash
-EXPECTED_HOOK="${CLAUDE_PLUGIN_DIR}/scripts/sync-memory-to-obsidian.sh"
+EXPECTED_HOOK="uv run ${CLAUDE_PLUGIN_DIR}/scripts/sync-memory-to-obsidian.py"
 SETTINGS="$HOME/.claude/settings.json"
 
 HOOK_OK=true
@@ -74,21 +74,21 @@ If the hook is OK, say nothing. Proceed to execution.
 Locate and run the sync script from the plugin directory:
 
 ```bash
-SYNC_SCRIPT="${CLAUDE_PLUGIN_DIR}/scripts/sync-memory-to-obsidian.sh"
-if [[ ! -x "$SYNC_SCRIPT" ]]; then
-  SYNC_SCRIPT="$HOME/.claude/hooks/sync-memory-to-obsidian.sh"
+SYNC_SCRIPT="${CLAUDE_PLUGIN_DIR}/scripts/sync-memory-to-obsidian.py"
+if [[ ! -f "$SYNC_SCRIPT" ]]; then
+  SYNC_SCRIPT="$(find ~/.claude -path '*/memory/*/scripts/sync-memory-to-obsidian.py' 2>/dev/null | head -1)"
 fi
 ```
 
 For a normal incremental sync:
 ```bash
-bash "$SYNC_SCRIPT"
+uv run "$SYNC_SCRIPT"
 ```
 
 If the user passed `--force`, delete the `.last-sync` marker before running:
 ```bash
 rm -f ~/Obsidian/ro14nd/Claude-Memory/.last-sync
-bash "$SYNC_SCRIPT"
+uv run "$SYNC_SCRIPT"
 ```
 
 ## Post-Sync

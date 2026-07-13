@@ -411,9 +411,9 @@ Detect platform first and use the appropriate form.
 After distillation completes, refresh the `## Knowledge` section in each project's MEMORY.md by running the sync script's `refresh_all_knowledge_indexes` function:
 
 ```bash
-SYNC_SCRIPT="$(find ~/.claude -path '*/memory/*/scripts/sync-memory-to-obsidian.sh' 2>/dev/null | head -1)"
+SYNC_SCRIPT="$(find ~/.claude -path '*/memory/*/scripts/sync-memory-to-obsidian.py' 2>/dev/null | head -1)"
 if [[ -n "$SYNC_SCRIPT" ]]; then
-  bash -c "source '$SYNC_SCRIPT' && refresh_all_knowledge_indexes"
+  uv run "$SYNC_SCRIPT"
 fi
 ```
 

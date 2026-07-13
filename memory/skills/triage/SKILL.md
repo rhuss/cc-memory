@@ -158,15 +158,12 @@ Track kept and deleted files in separate lists.
 Locate and run the sync script:
 
 ```bash
-SYNC_SCRIPT="$(find ~/.claude -path '*/memory/*/scripts/sync-memory-to-obsidian.sh' 2>/dev/null | head -1)"
-if [[ -z "$SYNC_SCRIPT" ]]; then
-  SYNC_SCRIPT="$HOME/.claude/hooks/sync-memory-to-obsidian.sh"
-fi
+SYNC_SCRIPT="$(find ~/.claude -path '*/memory/*/scripts/sync-memory-to-obsidian.py' 2>/dev/null | head -1)"
 ```
 
 If found, run it:
 ```bash
-bash "$SYNC_SCRIPT" 2>/dev/null
+uv run "$SYNC_SCRIPT" 2>/dev/null
 ```
 
 If not found, warn:
