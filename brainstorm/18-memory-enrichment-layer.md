@@ -1,7 +1,7 @@
 # Brainstorm: Memory Enrichment Layer
 
 **Date:** 2026-06-26
-**Status:** active
+**Status:** spec-created (specs 004, 005, 006)
 
 ## Problem Framing
 

@@ -88,12 +88,15 @@ The honest caveat: the biggest value cc-memory adds may be the accumulated feeli
 
 ## Open Questions
 
-- Can we automatically detect "memory prevented an error"? Or does this require human judgment?
-- How to isolate the memory effect from CLAUDE.md and project-level CLAUDE.md?
-- Is it possible to run Claude Code sessions programmatically for A/B testing, or does evaluation have to be observational?
 - What metrics would be convincing to someone who has never used the system?
-- Should the evaluation be a one-time study or an ongoing instrumented system?
 - How does the evaluation approach change when global selective memory (brainstorm #19) is implemented?
+
+## Closed Questions
+
+- ~~Can we automatically detect "memory prevented an error"?~~ → No. Chose Replay Probes over Living Instrumentation; counterfactual detection is ambiguous.
+- ~~How to isolate the memory effect from CLAUDE.md?~~ → Rename `memory/` directory, keep CLAUDE.md. Delta is the memory effect.
+- ~~Run sessions programmatically?~~ → Yes, via `claude --print`.
+- ~~One-time study or ongoing?~~ → Both. Dual-purpose: blog post material + reusable regression suite.
 
 ## Relationship to Prior Work
 
@@ -102,3 +105,44 @@ The honest caveat: the biggest value cc-memory adds may be the accumulated feeli
 | #19 Global Selective Memory | The evaluation should cover global memory once implemented |
 | 004 Activation Provenance | Activation data is a proxy metric for memory usefulness |
 | 006 Context-Aware Surfacing | Context hints are testable: does Claude filter correctly? |
+
+---
+
+## Revisit: 2026-07-16
+
+### Updated Context
+
+Spec 007 (Python sync rewrite) is complete. The memory infrastructure is now stable with a reliable sync pipeline. Seven specs exist (001-007), six implemented. The system is mature enough to evaluate.
+
+### Decisions Made
+
+**Dual purpose confirmed**: The evaluation produces both blog post material (concrete before/after examples) and a reusable regression suite for catching regressions after model updates or memory changes.
+
+**Probe categories with narrative arc**: All three probe categories matter, but serve different rhetorical purposes in the blog post:
+1. Writing style probes (em-dash, staccato, here-is) as the visible, relatable hook
+2. Workflow behavior probes (preserve-hooks, trait-reg, verify-config, no-auto-merge) showing depth
+3. Cross-project concept probes (verify-before-act, search-before-create, og-image) as the unique differentiator
+
+**Honest reporting**: Probes that pass both ways (with and without memory) are reported as-is. "7 of 10 showed a difference" is more credible than cherry-picked 10/10. Probes that show no delta are still valuable in the regression suite.
+
+**Unified command**: A single `memory/scripts/eval-memory.py` script (PEP 723 inline deps, `uv run`) runs both probes and corpus analytics, producing a structured report (JSON + human-readable summary). Follows the same pattern as the sync script from spec 007.
+
+### Implementation Approach
+
+**Approach A: Single Python script with `claude --print`** (chosen over shell harness or agent-eval-harness integration).
+
+The script:
+- Runs each probe twice via `claude --print`: memory-on (normal) and memory-off (rename `memory/` directory)
+- Scores each probe binary (pass/fail per probe-specific condition)
+- Collects corpus analytics by scanning `~/.claude/projects/*/memory/` (file counts by type, concept coverage, activation distribution, staleness stats)
+- Outputs JSON + human-readable summary
+
+Rejected alternatives:
+- **Shell-based harness**: Wrong direction after just completing the Python rewrite
+- **Agent-eval-harness integration**: Overkill for 10 binary probes; the "rename memory directory" toggle doesn't fit its execution model
+
+### Open Questions for Spec Phase
+
+- Exact `claude --print` invocation flags and working directory per probe
+- How to handle non-determinism (run each probe N times?)
+- Whether probes that need a project context (trait-reg, preserve-hooks) need a synthetic test project

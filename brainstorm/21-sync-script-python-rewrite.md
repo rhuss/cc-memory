@@ -1,7 +1,7 @@
 # Brainstorm: Sync Script Python Rewrite
 
 **Date:** 2026-07-10
-**Status:** active
+**Status:** spec-created (spec 007)
 
 ## Problem Framing
 

@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-07-10
+Last updated: 2026-07-16
 
 ## Sessions
 
@@ -9,7 +9,7 @@ Last updated: 2026-07-10
 | 18 | 2026-06-26 | memory-enrichment-layer | spec-created | 004, 005, 006 | - |
 | 19 | 2026-07-02 | global-selective-memory | active | - | - |
 | 20 | 2026-07-02 | memory-evaluation | active | - | - |
-| 21 | 2026-07-10 | sync-script-python-rewrite | active | - | - |
+| 21 | 2026-07-10 | sync-script-python-rewrite | spec-created | 007 | - |
 
 ## Archived Sessions (attic/)
 
@@ -24,16 +24,26 @@ Last updated: 2026-07-10
 
 ## Open Threads
 
-- Global MEMORY.md bootstrapping: the file needs to exist before any session, but sync runs at session end (from #19)
-- Cap for global knowledge entries: too many defeats selectivity (from #19)
-- Should workspace navigation be a separate mechanism or folded into global knowledge? (from #19)
-- Can "memory prevented an error" be detected automatically, or does it require human judgment? (from #20)
-- How to isolate memory effect from CLAUDE.md for A/B testing? (from #20)
-- Can Claude Code sessions be run programmatically for evaluation? (from #20)
-- Evaluation approach proposals not yet explored: before/after replay, living instrumentation, corpus analytics, synthetic benchmarks (from #20)
-- Frontmatter library choice: PyYAML vs ruamel.yaml for round-trip preservation (from #21)
-- File lock implementation: mkdir-based vs fcntl/filelock (from #21)
-- Test strategy for single-file Python script (from #21)
+- Should the global index include project-specific memories promoted by activation, or only concepts and insights? (from #19)
+- What metrics would be convincing to someone who has never used the system? (from #20)
+- How does the evaluation approach change when global selective memory (#19) is implemented? (from #20)
+- Exact `claude --print` invocation flags and working directory per probe (from #20 revisit)
+- How to handle non-determinism in probes (run N times?) (from #20 revisit)
+- Whether probes needing project context (trait-reg, preserve-hooks) need a synthetic test project (from #20 revisit)
+
+## Closed Threads (2026-07-14, 2026-07-16)
+
+- ~~Frontmatter library: PyYAML vs ruamel.yaml~~ → PyYAML chosen (spec 007: round-trip comment preservation not needed)
+- ~~File lock: mkdir-based vs fcntl/filelock~~ → mkdir-based chosen (spec 007: sufficient for concurrent run prevention)
+- ~~Test strategy for single-file Python~~ → pytest with acceptance scenarios per user story (spec 007)
+- ~~Can "memory prevented an error" be detected automatically?~~ → No. Chose Replay Probes over Living Instrumentation (#20: counterfactual detection is ambiguous)
+- ~~Isolate memory effect from CLAUDE.md?~~ → Rename `memory/` directory, keep CLAUDE.md. Delta is the memory effect (#20)
+- ~~Run sessions programmatically?~~ → Yes, via `claude --print`. Probe catalog uses this (#20)
+- ~~Unexplored evaluation approaches~~ → Decision made: Replay Probes + corpus analytics. Other approaches considered and deferred (#20)
+- ~~One-time study or ongoing?~~ → Both. Dual-purpose: blog material + reusable regression suite (#20 revisit)
+- ~~Global MEMORY.md bootstrapping~~ → Sync hook creates file on first run. First session has no global knowledge (acceptable cold-start) (#19)
+- ~~Cap for global knowledge entries~~ → Target <20 entries (#19)
+- ~~Workspace navigation separate or folded in?~~ → Folded into global knowledge (Approach A chosen, Approach B deferred) (#19)
 
 ## Parked Ideas
 
