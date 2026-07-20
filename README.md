@@ -430,6 +430,54 @@ contexts:
 
 Environment variables override config file values.
 
+## Evaluation
+
+`eval-memory.py` measures whether cc-memory's curated context actually improves Claude Code behavior. It runs replay probes (fixed prompts scored against expected patterns) and collects corpus health metrics.
+
+### Running the evaluation
+
+```bash
+# Full evaluation: probes + corpus analytics
+uv run memory/scripts/eval-memory.py
+
+# Only run probes (skip corpus analytics)
+uv run memory/scripts/eval-memory.py --probes-only
+
+# Only run corpus analytics (skip probes)
+uv run memory/scripts/eval-memory.py --corpus-only
+
+# Run specific probes
+uv run memory/scripts/eval-memory.py --probes em-dash,staccato,search-first
+
+# Compare against a previous run
+uv run memory/scripts/eval-memory.py --compare ~/.claude/eval/eval-2026-07-10-120000.json
+
+# Custom output directory
+uv run memory/scripts/eval-memory.py --output-dir /tmp/eval-results
+```
+
+### How probes work
+
+Each probe runs a fixed prompt through `claude --print` twice: once with the project's memory directory present (memory-on), once with it temporarily renamed (memory-off). Both outputs are scored by a deterministic pattern-matching function. The delta between scores tells you whether memory helped, hurt, or made no difference.
+
+The 10 built-in probes cover three categories:
+
+| Category | Probes | What they test |
+|----------|--------|----------------|
+| Writing style | em-dash, staccato, here-is | Whether memories enforce style rules (no em-dashes, no staccato sentences, no "Here is" openings) |
+| Workflow behavior | preserve-hooks, trait-reg, verify-config, no-auto-merge | Whether memories guide correct tool usage (merge into existing hooks, check multiple registration locations, read config before acting, ask before merging) |
+| Cross-project | cross-project, og-image, search-first | Whether concept knowledge transfers (verify state before mutating, check OG images before posting, search before creating memories) |
+
+### Output
+
+Each run produces:
+- A JSON report at `~/.claude/eval/eval-YYYY-MM-DD-HHMMSS.json` containing raw outputs, scores, corpus metrics, and comparison data
+- A human-readable summary printed to stdout with a probe results table and corpus analytics
+
+### Regression detection
+
+Pass `--compare <previous-report.json>` to diff the current run against a previous one. The comparison identifies regressions (probes that went from pass to fail), improvements (fail to pass), and unchanged probes.
+
 ## Troubleshooting
 
 ### SessionEnd hook not running
@@ -458,6 +506,7 @@ make reinstall            # Full reinstall
 | Component | Location | Purpose |
 |-----------|----------|---------|
 | Sync script | `memory/scripts/sync-memory-to-obsidian.py` | SessionEnd hook: sync, activation tracking, staleness detection |
+| Eval script | `memory/scripts/eval-memory.py` | Measure memory system effectiveness via replay probes and corpus analytics |
 | Distill skill | `memory/skills/distill/SKILL.md` | Two-phase corpus distillation and concept formation |
 | Lint skill | `memory/skills/lint/SKILL.md` | Semantic health check |
 | Triage skill | `memory/skills/triage/SKILL.md` | Inbox-zero triage workflow |
