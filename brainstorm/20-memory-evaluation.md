@@ -146,3 +146,74 @@ Rejected alternatives:
 - Exact `claude --print` invocation flags and working directory per probe
 - How to handle non-determinism (run each probe N times?)
 - Whether probes that need a project context (trait-reg, preserve-hooks) need a synthetic test project
+
+---
+
+## Revisit: 2026-07-20
+
+### Updated Context
+
+Spec 008 (memory evaluation) is implemented and merged. First real evaluation run completed. Results exposed three design issues:
+
+1. **Hardcoded project paths**: Workflow probes assumed `cc-superpowers` project existed at a specific path. All 4 failed with "claude CLI not found" because the actual directory is `superpowers/` (no `cc-` prefix). The script is not portable to other users.
+2. **Inconclusive cross-project probes**: Scorers looked for literal CLI commands (`rg`, `grep`) but Claude's actual output used higher-level language ("Memory saved", "This memory already exists"). Pattern matching too narrow.
+3. **No Obsidian/cross-project memory testing**: The eval only tests whether project-local memories influence behavior. It does not test whether cross-project knowledge (concepts, knowledge entries from the Obsidian sync pipeline) has any effect.
+
+### New Problem: Cross-Project Memory Activation
+
+The user's end goal is **global cross-project memory** that works across all projects without loading everything into every project's context. The concern: expanding all cross-project knowledge inline would grow combinatorially as concepts accumulate.
+
+**Insight: lazy-loaded memory with activation triggers** (the "skills pattern for memory"). Knowledge entries in MEMORY.md stay as one-line pointers with trigger phrases. When Claude's current task matches a trigger, it reads the full concept file on demand. Content stays out of context until needed.
+
+### Approaches Considered
+
+**A: Trigger-in-MEMORY.md (chosen)**
+
+Enhance the existing Knowledge section entries with trigger phrases:
+```
+- [verify-before-act](path) — Read current state before acting | Trigger: committing, pushing, deleting, modifying files
+```
+
+CLAUDE.md gets one instruction: "When your task matches a Knowledge entry's trigger, Read the linked concept file before proceeding."
+
+Eval creates a synthetic test fixture at `~/.claude/eval/cc-memory/` with controlled memories and Knowledge entries pointing to concept files. Three-layer testing: (1) no memory, (2) project memory only, (3) project memory + lazy-loaded cross-project concepts.
+
+- Pro: Minimal code changes, uses existing infrastructure, portable
+- Pro: Knowledge entries stay small (one line), concepts loaded on demand
+- Con: Relies on Claude following the "read when triggered" instruction
+
+**B: Concept files as memory files (rejected)**
+
+Copy concept files into each project's memory directory during sync.
+
+- Rejected: This is exactly the combinatorial growth problem. Every concept in every project's memory defeats lazy loading.
+
+**C: MCP-based concept server (rejected)**
+
+Serve concepts via MCP protocol for true lazy loading.
+
+- Rejected: Overkill for current stage. Requires MCP server setup per user.
+
+### Updated Decision
+
+**Approach A: Trigger-in-MEMORY.md** combined with a portable eval v2.
+
+Two internal phases:
+1. **Activation mechanism**: Enhance Knowledge entries with triggers, add CLAUDE.md instruction, update sync script to generate trigger phrases
+2. **Eval v2**: Synthetic test fixture at `~/.claude/eval/cc-memory/`, three-layer testing, no hardcoded user paths
+
+### Key Requirements
+
+- Eval must work for any cc-memory plugin user (no hardcoded paths, no assumed project layout)
+- Synthetic test fixture with controlled, unusual memories that Claude wouldn't follow by default
+- Three evaluation layers: no memory, project memory, project memory + cross-project concepts
+- Knowledge entries stay lean (one line per concept with trigger phrase)
+- Concept content loaded on demand when trigger fires
+- Sync script generates trigger phrases from concept metadata
+
+### Open Questions for Spec Phase
+
+- What trigger phrase format works reliably for Claude? (keyword list vs. natural language description)
+- Should the eval fixture include real concept files or synthetic ones?
+- How to score "concept was loaded" vs. "concept influenced the output"?
+- Does the CLAUDE.md instruction need to be project-specific or can it go in global CLAUDE.md?
