@@ -664,7 +664,7 @@ CC_MEMORY_PROJECT = os.environ.get(
 )
 CC_SUPERPOWERS_PROJECT = os.environ.get(
     "EVAL_CC_SUPERPOWERS_DIR",
-    str(Path.home() / "Development" / "context-engineering" / "cc-superpowers"),
+    str(Path.home() / "Development" / "context-engineering" / "superpowers"),
 )
 
 PROBE_REGISTRY: list[Probe] = [
