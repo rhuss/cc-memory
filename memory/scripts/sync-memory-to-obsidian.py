@@ -848,7 +848,9 @@ def build_knowledge_entries(output_dir: Path) -> dict[str, str]:
             if not c_name:
                 continue
             ctx_hint = _format_context_hint(cfile)
-            entry = f"- [{c_name}]({cfile}) — {c_desc}{ctx_hint}\n"
+            triggers = fm.get("triggers", "")
+            trigger_suffix = f" | Trigger: {triggers}" if triggers else ""
+            entry = f"- [{c_name}]({cfile}) — {c_desc}{ctx_hint}{trigger_suffix}\n"
             for proj in parse_concept_membership(cfile):
                 knowledge_map.setdefault(proj, "")
                 knowledge_map[proj] += entry
@@ -875,7 +877,9 @@ def build_knowledge_entries(output_dir: Path) -> dict[str, str]:
                 child_fm, _ = child_result
                 child_desc = child_fm.get("description", "")
                 child_hint = _format_context_hint(child_file)
-                child_entry = f"- [{child_name}]({child_file}) — {child_desc}{child_hint}\n"
+                child_triggers = child_fm.get("triggers", "")
+                child_trigger_suffix = f" | Trigger: {child_triggers}" if child_triggers else ""
+                child_entry = f"- [{child_name}]({child_file}) — {child_desc}{child_hint}{child_trigger_suffix}\n"
                 for proj, entries in knowledge_map.items():
                     if f"[{c_name}]" in entries and f"[{child_name}]" not in entries:
                         knowledge_map[proj] += child_entry

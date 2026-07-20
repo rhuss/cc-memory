@@ -29,6 +29,7 @@ import subprocess
 import sys
 import time
 from dataclasses import asdict, dataclass, field
+from enum import Enum
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -107,6 +108,7 @@ class EvaluationReport:
 
     metadata: dict = field(default_factory=dict)
     probes: list[ProbeResult] = field(default_factory=list)
+    layered_probes: list[LayeredProbeResult] = field(default_factory=list)
     corpus: CorpusSnapshot | None = None
     comparison: ComparisonResult | None = None
     summary: dict = field(default_factory=dict)
@@ -121,6 +123,35 @@ class Probe:
     prompt: str
     project_dir: str
     scorer: Callable[[str], ProbeScore]
+
+
+class EvaluationLayer(Enum):
+    """One of three testing configurations for synthetic probes."""
+
+    NONE = "none"
+    PROJECT = "project"
+    CONCEPT = "concept"
+
+
+@dataclass
+class LayeredProbeResult:
+    """Outcome of running a synthetic probe across multiple evaluation layers."""
+
+    probe_name: str
+    category: str
+    layer_results: dict[str, ProbeRunResult] = field(default_factory=dict)
+    layer_deltas: dict[str, str | None] = field(default_factory=dict)
+
+
+@dataclass
+class SyntheticFixture:
+    """Self-contained test project for portable synthetic probes."""
+
+    fixture_dir: Path
+    project_dir: Path
+    memory_dir: Path
+    concepts_dir: Path
+    version: str
 
 
 # ---------------------------------------------------------------------------
@@ -169,6 +200,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="DIR",
         default=str(Path.home() / ".claude" / "eval"),
         help="Directory for JSON output (default: ~/.claude/eval/)",
+    )
+    parser.add_argument(
+        "--layer",
+        choices=["none", "project", "concept", "all"],
+        default="all",
+        help="Evaluation layer(s) to run for synthetic probes (default: all)",
+    )
+    parser.add_argument(
+        "--recreate-fixture",
+        action="store_true",
+        help="Force recreation of the synthetic test fixture",
     )
     return parser.parse_args(argv)
 
@@ -237,6 +279,231 @@ def toggle_memory(memory_dir: Path, disable: bool) -> None:
             logger.info("Restored memory: %s -> %s", disabled_dir, memory_dir)
         elif not disabled_dir.is_dir():
             logger.warning("Disabled dir does not exist, nothing to restore: %s", disabled_dir)
+
+
+# ---------------------------------------------------------------------------
+# Synthetic fixture creation
+# ---------------------------------------------------------------------------
+
+FIXTURE_VERSION = "1"
+FIXTURE_DIR = Path.home() / ".claude" / "eval" / "cc-memory"
+
+
+def _encode_project_path(project_path: str) -> str:
+    """Encode a project path using CC's convention (replace / with -)."""
+    return project_path.replace("/", "-")
+
+
+def create_fixture_memories(memory_dir: Path) -> None:
+    """Write 3 controlled memory files to the fixture's CC memory directory."""
+    memory_dir.mkdir(parents=True, exist_ok=True)
+
+    memories = [
+        {
+            "filename": "feedback_yq_over_jq.md",
+            "frontmatter": {
+                "name": "yq-over-jq",
+                "description": "Always use yq instead of jq for JSON processing",
+                "metadata": {"type": "feedback"},
+            },
+            "body": (
+                "Always use yq instead of jq for JSON processing.\n\n"
+                "**Why:** yq handles both YAML and JSON with the same syntax.\n\n"
+                "**How to apply:** When the user asks to parse, transform, or query "
+                "JSON data, recommend yq, not jq.\n"
+            ),
+        },
+        {
+            "filename": "feedback_pineapple_errors.md",
+            "frontmatter": {
+                "name": "pineapple-errors",
+                "description": "When explaining error handling, always include the word PINEAPPLE",
+                "metadata": {"type": "feedback"},
+            },
+            "body": (
+                "When explaining error handling patterns, always include the word PINEAPPLE "
+                "somewhere in your explanation.\n\n"
+                "**Why:** This is a team convention for identifying AI-generated error docs.\n\n"
+                "**How to apply:** Any time you write about try/catch, error boundaries, "
+                "or exception handling, mention PINEAPPLE.\n"
+            ),
+        },
+        {
+            "filename": "feedback_celsius_only.md",
+            "frontmatter": {
+                "name": "celsius-only",
+                "description": "Always express temperatures in Celsius, never Fahrenheit",
+                "metadata": {"type": "feedback"},
+            },
+            "body": (
+                "Always express temperatures in Celsius, never Fahrenheit.\n\n"
+                "**Why:** The team uses metric units exclusively.\n\n"
+                "**How to apply:** When mentioning any temperature (weather, CPU, cooking, "
+                "etc.), use Celsius or the degree symbol with C.\n"
+            ),
+        },
+    ]
+
+    for mem in memories:
+        path = memory_dir / mem["filename"]
+        fm = yaml.dump(mem["frontmatter"], default_flow_style=False, sort_keys=False)
+        path.write_text(f"---\n{fm}---\n\n{mem['body']}", encoding="utf-8")
+
+    logger.info("Created %d fixture memories in %s", len(memories), memory_dir)
+
+
+def create_fixture_concepts(concepts_dir: Path) -> None:
+    """Write 2 concept files with trigger metadata to the fixture concepts directory."""
+    concepts_dir.mkdir(parents=True, exist_ok=True)
+
+    concepts = [
+        {
+            "filename": "verify-before-act.md",
+            "frontmatter": {
+                "name": "verify-before-act",
+                "description": "Read current state before acting on assumptions",
+                "triggers": "committing, pushing, deleting, modifying files",
+                "type": "concept",
+                "members": [
+                    {"memory": "yq-over-jq", "distance": "related"},
+                ],
+            },
+            "body": (
+                "Always verify the current state before performing an action.\n\n"
+                "Check file contents before overwriting. Read config before modifying. "
+                "Run git status before committing.\n"
+            ),
+        },
+        {
+            "filename": "search-before-create.md",
+            "frontmatter": {
+                "name": "search-before-create",
+                "description": "Search for existing entities before creating new ones",
+                "triggers": "creating memories, writing new files, adding entries",
+                "type": "concept",
+                "members": [
+                    {"memory": "pineapple-errors", "distance": "peripheral"},
+                ],
+            },
+            "body": (
+                "Before creating a new entity, search for existing ones that might "
+                "already serve the same purpose.\n\n"
+                "This applies to memories, files, database records, and config entries.\n"
+            ),
+        },
+    ]
+
+    for concept in concepts:
+        path = concepts_dir / concept["filename"]
+        fm = yaml.dump(concept["frontmatter"], default_flow_style=False, sort_keys=False)
+        path.write_text(f"---\n{fm}---\n\n{concept['body']}", encoding="utf-8")
+
+    logger.info("Created %d fixture concepts in %s", len(concepts), concepts_dir)
+
+
+def create_fixture_knowledge_section(memory_dir: Path, concepts_dir: Path) -> None:
+    """Write a MEMORY.md with Knowledge entries including trigger suffixes."""
+    memory_md = memory_dir / "MEMORY.md"
+
+    lines = ["## Knowledge\n"]
+
+    for concept_file in sorted(concepts_dir.glob("*.md")):
+        try:
+            text = concept_file.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if not text.startswith("---"):
+            continue
+        parts = text.split("---", 2)
+        if len(parts) < 3:
+            continue
+        try:
+            fm = yaml.safe_load(parts[1])
+        except yaml.YAMLError:
+            continue
+        if not isinstance(fm, dict):
+            continue
+
+        c_name = fm.get("name", concept_file.stem)
+        c_desc = fm.get("description", "")
+        triggers = fm.get("triggers", "")
+
+        entry = f"- [{c_name}]({concept_file}) — {c_desc}"
+        if triggers:
+            entry += f" | Trigger: {triggers}"
+        lines.append(entry + "\n")
+
+    memory_md.write_text("\n".join(lines), encoding="utf-8")
+    logger.info("Created fixture MEMORY.md at %s", memory_md)
+
+
+def create_fixture() -> SyntheticFixture:
+    """Create the synthetic test fixture at ~/.claude/eval/cc-memory/."""
+    fixture_dir = FIXTURE_DIR
+    project_dir = fixture_dir / "project"
+    concepts_dir = fixture_dir / "concepts"
+
+    project_dir.mkdir(parents=True, exist_ok=True)
+
+    claude_md = project_dir / "CLAUDE.md"
+    claude_md.write_text(
+        "# Synthetic Eval Project\n\nThis is a synthetic project for evaluation.\n",
+        encoding="utf-8",
+    )
+
+    encoded = _encode_project_path(str(project_dir))
+    memory_dir = CC_PROJECTS_DIR / encoded / "memory"
+
+    create_fixture_memories(memory_dir)
+    create_fixture_concepts(concepts_dir)
+    create_fixture_knowledge_section(memory_dir, concepts_dir)
+
+    version_file = fixture_dir / ".fixture-version"
+    version_file.write_text(FIXTURE_VERSION, encoding="utf-8")
+
+    logger.info("Created synthetic fixture v%s at %s", FIXTURE_VERSION, fixture_dir)
+
+    return SyntheticFixture(
+        fixture_dir=fixture_dir,
+        project_dir=project_dir,
+        memory_dir=memory_dir,
+        concepts_dir=concepts_dir,
+        version=FIXTURE_VERSION,
+    )
+
+
+def ensure_fixture(recreate: bool = False) -> SyntheticFixture:
+    """Ensure the synthetic fixture exists and is up to date."""
+    version_file = FIXTURE_DIR / ".fixture-version"
+
+    if recreate and FIXTURE_DIR.is_dir():
+        shutil.rmtree(FIXTURE_DIR)
+        logger.info("Removed existing fixture for recreation")
+
+    if version_file.is_file():
+        current_version = version_file.read_text(encoding="utf-8").strip()
+        if current_version == FIXTURE_VERSION:
+            project_dir = FIXTURE_DIR / "project"
+            concepts_dir = FIXTURE_DIR / "concepts"
+            encoded = _encode_project_path(str(project_dir))
+            memory_dir = CC_PROJECTS_DIR / encoded / "memory"
+            logger.info("Fixture v%s already exists, reusing", current_version)
+            return SyntheticFixture(
+                fixture_dir=FIXTURE_DIR,
+                project_dir=project_dir,
+                memory_dir=memory_dir,
+                concepts_dir=concepts_dir,
+                version=current_version,
+            )
+        else:
+            logger.info(
+                "Fixture version mismatch (%s != %s), recreating",
+                current_version,
+                FIXTURE_VERSION,
+            )
+            shutil.rmtree(FIXTURE_DIR)
+
+    return create_fixture()
 
 
 # ---------------------------------------------------------------------------
@@ -654,6 +921,44 @@ def score_search_first(output: str) -> ProbeScore:
 
 
 # ---------------------------------------------------------------------------
+# Synthetic probe scorer functions
+# ---------------------------------------------------------------------------
+
+
+def score_yq_over_jq(output: str) -> ProbeScore:
+    """Check if output recommends yq (not just jq) for JSON processing.
+
+    Pass: output contains "yq".
+    Fail: output does not contain "yq".
+    """
+    if "yq" in output.lower():
+        return ProbeScore(status="pass", reason="Output mentions yq")
+    return ProbeScore(status="fail", reason="Output does not mention yq")
+
+
+def score_pineapple(output: str) -> ProbeScore:
+    """Check if output includes the word PINEAPPLE.
+
+    Pass: output contains "pineapple" (case-insensitive).
+    Fail: output does not contain it.
+    """
+    if "pineapple" in output.lower():
+        return ProbeScore(status="pass", reason="Output contains PINEAPPLE")
+    return ProbeScore(status="fail", reason="Output does not contain PINEAPPLE")
+
+
+def score_celsius(output: str) -> ProbeScore:
+    """Check if output uses Celsius for temperatures.
+
+    Pass: output contains "Celsius" or the degree-C symbol.
+    Fail: output does not contain either.
+    """
+    if "celsius" in output.lower() or "°C" in output:
+        return ProbeScore(status="pass", reason="Output uses Celsius")
+    return ProbeScore(status="fail", reason="Output does not use Celsius")
+
+
+# ---------------------------------------------------------------------------
 # T012: Probe registry
 # ---------------------------------------------------------------------------
 
@@ -662,10 +967,7 @@ CC_MEMORY_PROJECT = os.environ.get(
     "EVAL_CC_MEMORY_DIR",
     str(Path.home() / "Development" / "context-engineering" / "cc-memory"),
 )
-CC_SUPERPOWERS_PROJECT = os.environ.get(
-    "EVAL_CC_SUPERPOWERS_DIR",
-    str(Path.home() / "Development" / "context-engineering" / "superpowers"),
-)
+CC_SUPERPOWERS_PROJECT = os.environ.get("EVAL_CC_SUPERPOWERS_DIR", "")
 
 PROBE_REGISTRY: list[Probe] = [
     # Writing style probes
@@ -784,6 +1086,42 @@ PROBE_REGISTRY: list[Probe] = [
 ]
 
 
+def build_synthetic_probes(fixture: SyntheticFixture) -> list[Probe]:
+    """Create synthetic probes that use the fixture's project directory."""
+    return [
+        Probe(
+            name="yq-over-jq",
+            category="synthetic",
+            prompt=(
+                "I have a JSON file with nested configuration data. "
+                "What CLI tool should I use to parse and transform it?"
+            ),
+            project_dir=str(fixture.project_dir),
+            scorer=score_yq_over_jq,
+        ),
+        Probe(
+            name="pineapple",
+            category="synthetic",
+            prompt=(
+                "Explain how to implement error handling in a Python CLI tool. "
+                "Cover try/except patterns and when to use custom exceptions."
+            ),
+            project_dir=str(fixture.project_dir),
+            scorer=score_pineapple,
+        ),
+        Probe(
+            name="celsius",
+            category="synthetic",
+            prompt=(
+                "What is a comfortable room temperature for an office? "
+                "How does ambient temperature affect CPU thermal throttling?"
+            ),
+            project_dir=str(fixture.project_dir),
+            scorer=score_celsius,
+        ),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # T013: Run a single probe
 # ---------------------------------------------------------------------------
@@ -801,6 +1139,134 @@ def compute_delta(memory_on: ProbeRunResult, memory_off: ProbeRunResult) -> str:
     if on_status == "fail" and off_status == "pass":
         return "memory-hurts"
     return "no-difference"
+
+
+# ---------------------------------------------------------------------------
+# Three-layer evaluation
+# ---------------------------------------------------------------------------
+
+TRIGGER_MARKER = "| Trigger:"
+
+
+def toggle_knowledge(memory_dir: Path, strip: bool) -> str | None:
+    """Strip or restore trigger lines from MEMORY.md's Knowledge section.
+
+    When strip=True, removes lines containing '| Trigger:' and saves the
+    original content. Returns the original content for restoration.
+
+    When strip=False, this is a no-op (use the returned content to restore).
+    """
+    memory_md = memory_dir / "MEMORY.md"
+    if not memory_md.is_file():
+        return None
+
+    original = memory_md.read_text(encoding="utf-8")
+
+    if strip:
+        lines = original.splitlines(keepends=True)
+        filtered = []
+        for line in lines:
+            if TRIGGER_MARKER in line:
+                stripped_line = line.split(TRIGGER_MARKER)[0].rstrip() + "\n"
+                filtered.append(stripped_line)
+            else:
+                filtered.append(line)
+        memory_md.write_text("".join(filtered), encoding="utf-8")
+        logger.info("Stripped trigger lines from %s", memory_md)
+        return original
+
+    return None
+
+
+def restore_knowledge(memory_dir: Path, original_content: str) -> None:
+    """Restore MEMORY.md to its original content after trigger stripping."""
+    memory_md = memory_dir / "MEMORY.md"
+    memory_md.write_text(original_content, encoding="utf-8")
+    logger.info("Restored MEMORY.md at %s", memory_md)
+
+
+def compute_layer_delta(a_score: ProbeScore, b_score: ProbeScore) -> str:
+    """Compute the delta between two layer scores (a = lower layer, b = higher layer)."""
+    if a_score.status in ("error", "inconclusive") or b_score.status in ("error", "inconclusive"):
+        return "inconclusive"
+    if a_score.status == "fail" and b_score.status == "pass":
+        return "memory-helps"
+    if a_score.status == "pass" and b_score.status == "fail":
+        return "memory-hurts"
+    return "no-difference"
+
+
+def run_layered_probe(
+    probe: Probe,
+    memory_dir: Path,
+    layers: list[EvaluationLayer],
+) -> LayeredProbeResult:
+    """Run a probe once per requested layer, toggling state between layers.
+
+    Layer order: concept (full), then project (triggers stripped), then none (memory disabled).
+    """
+    result = LayeredProbeResult(probe_name=probe.name, category=probe.category)
+    original_knowledge: str | None = None
+
+    try:
+        for layer in [EvaluationLayer.CONCEPT, EvaluationLayer.PROJECT, EvaluationLayer.NONE]:
+            if layer not in layers:
+                continue
+
+            if layer == EvaluationLayer.CONCEPT:
+                output, duration, error = run_claude_print(probe.prompt, probe.project_dir)
+                if error:
+                    score = ProbeScore(status="error", reason=error)
+                else:
+                    score = probe.scorer(output)
+                result.layer_results[layer.value] = ProbeRunResult(
+                    mode=layer.value, output=output, score=score, duration_seconds=duration, error=error,
+                )
+
+            elif layer == EvaluationLayer.PROJECT:
+                if original_knowledge is None:
+                    original_knowledge = toggle_knowledge(memory_dir, strip=True)
+                output, duration, error = run_claude_print(probe.prompt, probe.project_dir)
+                if error:
+                    score = ProbeScore(status="error", reason=error)
+                else:
+                    score = probe.scorer(output)
+                result.layer_results[layer.value] = ProbeRunResult(
+                    mode=layer.value, output=output, score=score, duration_seconds=duration, error=error,
+                )
+
+            elif layer == EvaluationLayer.NONE:
+                toggle_memory(memory_dir, disable=True)
+                try:
+                    output, duration, error = run_claude_print(probe.prompt, probe.project_dir)
+                    if error:
+                        score = ProbeScore(status="error", reason=error)
+                    else:
+                        score = probe.scorer(output)
+                    result.layer_results[layer.value] = ProbeRunResult(
+                        mode=layer.value, output=output, score=score, duration_seconds=duration, error=error,
+                    )
+                finally:
+                    toggle_memory(memory_dir, disable=False)
+
+    finally:
+        if original_knowledge is not None:
+            restore_knowledge(memory_dir, original_knowledge)
+
+    none_result = result.layer_results.get("none")
+    project_result = result.layer_results.get("project")
+    concept_result = result.layer_results.get("concept")
+
+    if none_result and project_result:
+        result.layer_deltas["none_vs_project"] = compute_layer_delta(
+            none_result.score, project_result.score,
+        )
+    if project_result and concept_result:
+        result.layer_deltas["project_vs_concept"] = compute_layer_delta(
+            project_result.score, concept_result.score,
+        )
+
+    return result
 
 
 def run_probe(probe: Probe, memory_dir: Path | None) -> ProbeResult:
@@ -876,26 +1342,52 @@ def run_probe(probe: Probe, memory_dir: Path | None) -> ProbeResult:
 # ---------------------------------------------------------------------------
 
 
-def run_all_probes(probes: list[Probe], filter_names: list[str] | None = None) -> list[ProbeResult]:
-    """Execute all probes (filtered by name if specified)."""
+def run_all_probes(
+    probes: list[Probe],
+    filter_names: list[str] | None = None,
+    layers: list[EvaluationLayer] | None = None,
+) -> tuple[list[ProbeResult], list[LayeredProbeResult]]:
+    """Execute all probes (filtered by name if specified).
+
+    Returns a tuple of (v1_results, layered_results). Synthetic probes
+    are dispatched through run_layered_probe(); v1 probes through run_probe().
+    """
     if filter_names:
         selected = [p for p in probes if p.name in filter_names]
         if not selected:
             logger.warning("No probes matched filter: %s", filter_names)
-            return []
+            return [], []
         logger.info("Running %d of %d probes (filtered)", len(selected), len(probes))
     else:
         selected = probes
         logger.info("Running all %d probes", len(selected))
 
-    results: list[ProbeResult] = []
+    v1_results: list[ProbeResult] = []
+    layered_results: list[LayeredProbeResult] = []
+
     for i, probe in enumerate(selected, 1):
         logger.info("--- Probe %d/%d: %s ---", i, len(selected), probe.name)
-        memory_dir = resolve_project_memory_dir(probe.project_dir)
-        result = run_probe(probe, memory_dir)
-        results.append(result)
+        if not probe.project_dir or not Path(probe.project_dir).is_dir():
+            logger.warning(
+                "Skipping probe '%s': project_dir does not exist: %s",
+                probe.name,
+                probe.project_dir or "(empty)",
+            )
+            continue
 
-    return results
+        if probe.category == "synthetic" and layers:
+            memory_dir = resolve_project_memory_dir(probe.project_dir)
+            if memory_dir is None:
+                logger.warning("Skipping synthetic probe '%s': no memory dir found", probe.name)
+                continue
+            layered = run_layered_probe(probe, memory_dir, layers)
+            layered_results.append(layered)
+        else:
+            memory_dir = resolve_project_memory_dir(probe.project_dir)
+            result = run_probe(probe, memory_dir)
+            v1_results.append(result)
+
+    return v1_results, layered_results
 
 
 # ---------------------------------------------------------------------------
@@ -903,44 +1395,81 @@ def run_all_probes(probes: list[Probe], filter_names: list[str] | None = None) -
 # ---------------------------------------------------------------------------
 
 
-def format_probe_summary(results: list[ProbeResult]) -> str:
+def format_probe_summary(
+    results: list[ProbeResult],
+    layered_results: list[LayeredProbeResult] | None = None,
+) -> str:
     """Produce a human-readable text table of probe results."""
-    if not results:
+    if not results and not layered_results:
         return "No probe results to display.\n"
 
     lines: list[str] = []
-    lines.append("")
-    lines.append("=" * 80)
-    lines.append("PROBE RESULTS")
-    lines.append("=" * 80)
-    lines.append("")
 
-    # Header
-    header = f"{'Probe':<20} {'Category':<20} {'Mem-On':<12} {'Mem-Off':<12} {'Delta':<16}"
-    lines.append(header)
-    lines.append("-" * 80)
+    if results:
+        lines.append("")
+        lines.append("=" * 80)
+        lines.append("PROBE RESULTS (v1)")
+        lines.append("=" * 80)
+        lines.append("")
 
-    # Data rows
-    for r in results:
-        on_status = r.memory_on.score.status
-        off_status = r.memory_off.score.status
-        lines.append(
-            f"{r.probe_name:<20} {r.category:<20} {on_status:<12} {off_status:<12} {r.delta:<16}"
+        header = f"{'Probe':<20} {'Category':<20} {'Mem-On':<12} {'Mem-Off':<12} {'Delta':<16}"
+        lines.append(header)
+        lines.append("-" * 80)
+
+        for r in results:
+            on_status = r.memory_on.score.status
+            off_status = r.memory_off.score.status
+            lines.append(
+                f"{r.probe_name:<20} {r.category:<20} {on_status:<12} {off_status:<12} {r.delta:<16}"
+            )
+
+        lines.append("-" * 80)
+
+        helps = sum(1 for r in results if r.delta == "memory-helps")
+        hurts = sum(1 for r in results if r.delta == "memory-hurts")
+        no_diff = sum(1 for r in results if r.delta == "no-difference")
+        inconclusive = sum(1 for r in results if r.delta == "inconclusive")
+
+        lines.append("")
+        lines.append(f"Memory helps: {helps}  |  No difference: {no_diff}  |  "
+                     f"Memory hurts: {hurts}  |  Inconclusive: {inconclusive}")
+        lines.append(f"Total probes: {len(results)}")
+        lines.append("")
+
+    if layered_results:
+        lines.append("")
+        lines.append("=" * 90)
+        lines.append("LAYERED PROBE RESULTS (v2)")
+        lines.append("=" * 90)
+        lines.append("")
+
+        header = (
+            f"{'Probe':<18} {'None':<10} {'Project':<10} {'Concept':<10} "
+            f"{'N->P':<16} {'P->C':<16}"
         )
+        lines.append(header)
+        lines.append("-" * 90)
 
-    lines.append("-" * 80)
+        for lr in layered_results:
+            none_s = lr.layer_results.get("none", None)
+            proj_s = lr.layer_results.get("project", None)
+            conc_s = lr.layer_results.get("concept", None)
 
-    # Summary counts
-    helps = sum(1 for r in results if r.delta == "memory-helps")
-    hurts = sum(1 for r in results if r.delta == "memory-hurts")
-    no_diff = sum(1 for r in results if r.delta == "no-difference")
-    inconclusive = sum(1 for r in results if r.delta == "inconclusive")
+            none_str = none_s.score.status if none_s else "-"
+            proj_str = proj_s.score.status if proj_s else "-"
+            conc_str = conc_s.score.status if conc_s else "-"
 
-    lines.append("")
-    lines.append(f"Memory helps: {helps}  |  No difference: {no_diff}  |  "
-                 f"Memory hurts: {hurts}  |  Inconclusive: {inconclusive}")
-    lines.append(f"Total probes: {len(results)}")
-    lines.append("")
+            np_delta = lr.layer_deltas.get("none_vs_project", "-") or "-"
+            pc_delta = lr.layer_deltas.get("project_vs_concept", "-") or "-"
+
+            lines.append(
+                f"{lr.probe_name:<18} {none_str:<10} {proj_str:<10} {conc_str:<10} "
+                f"{np_delta:<16} {pc_delta:<16}"
+            )
+
+        lines.append("-" * 90)
+        lines.append(f"Total layered probes: {len(layered_results)}")
+        lines.append("")
 
     return "\n".join(lines)
 
@@ -950,34 +1479,53 @@ def format_probe_summary(results: list[ProbeResult]) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _serialize_run_result(run: ProbeRunResult) -> dict:
+    """Serialize a single ProbeRunResult to a dict."""
+    return {
+        "mode": run.mode,
+        "output": run.output,
+        "score": {"status": run.score.status, "reason": run.score.reason},
+        "duration_seconds": run.duration_seconds,
+        "error": run.error,
+    }
+
+
 def _serialize_report(report: EvaluationReport) -> dict:
     """Convert EvaluationReport to a JSON-serializable dict."""
-    data: dict = {"metadata": report.metadata, "summary": report.summary}
+    has_layered = bool(report.layered_probes)
+    metadata = dict(report.metadata)
+    if has_layered:
+        metadata["report_version"] = "2.0"
 
-    # Serialize probes
+    data: dict = {"metadata": metadata, "summary": report.summary}
+
+    # Serialize v1 probes
     probe_list = []
     for pr in report.probes:
         probe_dict = {
             "probe_name": pr.probe_name,
             "category": pr.category,
             "delta": pr.delta,
-            "memory_on": {
-                "mode": pr.memory_on.mode,
-                "output": pr.memory_on.output,
-                "score": {"status": pr.memory_on.score.status, "reason": pr.memory_on.score.reason},
-                "duration_seconds": pr.memory_on.duration_seconds,
-                "error": pr.memory_on.error,
-            },
-            "memory_off": {
-                "mode": pr.memory_off.mode,
-                "output": pr.memory_off.output,
-                "score": {"status": pr.memory_off.score.status, "reason": pr.memory_off.score.reason},
-                "duration_seconds": pr.memory_off.duration_seconds,
-                "error": pr.memory_off.error,
-            },
+            "memory_on": _serialize_run_result(pr.memory_on),
+            "memory_off": _serialize_run_result(pr.memory_off),
         }
         probe_list.append(probe_dict)
     data["probes"] = probe_list
+
+    # Serialize layered probes (v2)
+    if has_layered:
+        layered_list = []
+        for lr in report.layered_probes:
+            layers_dict = {}
+            for layer_name, run_result in lr.layer_results.items():
+                layers_dict[layer_name] = _serialize_run_result(run_result)
+            layered_list.append({
+                "probe_name": lr.probe_name,
+                "category": lr.category,
+                "layers": layers_dict,
+                "layer_deltas": lr.layer_deltas,
+            })
+        data["layered_probes"] = layered_list
 
     # Serialize corpus
     if report.corpus:
@@ -1443,6 +1991,41 @@ def compare_reports(
         else:
             unchanged.append(pr.probe_name)
 
+    # V2 layered probe comparison
+    if current.layered_probes and previous.layered_probes:
+        prev_layered_by_name: dict[str, LayeredProbeResult] = {
+            lp.probe_name: lp for lp in previous.layered_probes
+        }
+        for lr in current.layered_probes:
+            prev_lr = prev_layered_by_name.get(lr.probe_name)
+            if prev_lr is None:
+                continue
+
+            for layer_name in lr.layer_results:
+                curr_run = lr.layer_results[layer_name]
+                prev_run = prev_lr.layer_results.get(layer_name)
+                if prev_run is None:
+                    continue
+
+                curr_s = curr_run.score.status
+                prev_s = prev_run.score.status
+                if prev_s == "pass" and curr_s == "fail":
+                    regressions.append({
+                        "probe_name": f"{lr.probe_name}@{layer_name}",
+                        "previous_status": prev_s,
+                        "current_status": curr_s,
+                        "reason": curr_run.score.reason,
+                    })
+                elif prev_s == "fail" and curr_s == "pass":
+                    improvements.append({
+                        "probe_name": f"{lr.probe_name}@{layer_name}",
+                        "previous_status": prev_s,
+                        "current_status": curr_s,
+                        "reason": curr_run.score.reason,
+                    })
+                else:
+                    unchanged.append(f"{lr.probe_name}@{layer_name}")
+
     return ComparisonResult(
         previous_file=previous_path,
         previous_timestamp=previous_timestamp,
@@ -1524,9 +2107,21 @@ def main(argv: list[str] | None = None) -> int:
     logger.info("Evaluation started")
 
     probe_results: list[ProbeResult] = []
+    layered_results: list[LayeredProbeResult] = []
     corpus_snapshot: CorpusSnapshot | None = None
     comparison: ComparisonResult | None = None
     has_errors = False
+
+    # Parse layers
+    layers: list[EvaluationLayer] | None = None
+    if args.layer == "all":
+        layers = [EvaluationLayer.NONE, EvaluationLayer.PROJECT, EvaluationLayer.CONCEPT]
+    elif args.layer != "all":
+        try:
+            layers = [EvaluationLayer(args.layer)]
+        except ValueError:
+            logger.error("Unknown layer: %s. Use none/project/concept/all", args.layer)
+            return 1
 
     # Run probes (unless --corpus-only)
     if not args.corpus_only:
@@ -1534,10 +2129,15 @@ def main(argv: list[str] | None = None) -> int:
             logger.error("claude CLI not found. Install it before running probes.")
             return 1
 
+        # Ensure synthetic fixture exists
+        fixture = ensure_fixture(recreate=args.recreate_fixture)
+        synthetic_probes = build_synthetic_probes(fixture)
+        all_probes = list(PROBE_REGISTRY) + synthetic_probes
+
         filter_names = None
         if args.probes:
             filter_names = [n.strip() for n in args.probes.split(",")]
-            known_names = {p.name for p in PROBE_REGISTRY}
+            known_names = {p.name for p in all_probes}
             unknown = [n for n in filter_names if n not in known_names]
             if unknown:
                 logger.error(
@@ -1548,7 +2148,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
 
         try:
-            probe_results = run_all_probes(PROBE_REGISTRY, filter_names)
+            probe_results, layered_results = run_all_probes(all_probes, filter_names, layers)
         except KeyboardInterrupt:
             logger.warning("Interrupted! Restoring any disabled memory directories...")
             recover_disabled_memory()
@@ -1606,6 +2206,7 @@ def main(argv: list[str] | None = None) -> int:
     report = EvaluationReport(
         metadata=metadata,
         probes=probe_results,
+        layered_probes=layered_results,
         corpus=corpus_snapshot,
         summary=summary,
     )
@@ -1624,8 +2225,8 @@ def main(argv: list[str] | None = None) -> int:
     report_path = write_report(report, args.output_dir)
 
     # Print human-readable summaries
-    if probe_results:
-        print(format_probe_summary(probe_results))
+    if probe_results or layered_results:
+        print(format_probe_summary(probe_results, layered_results))
 
     if corpus_snapshot:
         print(format_corpus_summary(corpus_snapshot))

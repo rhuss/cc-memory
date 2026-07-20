@@ -1089,3 +1089,895 @@ class TestFormatComparisonSummary:
         output = eval_mod.format_comparison_summary(comparison)
         assert "No regressions or improvements detected" in output
         assert "UNCHANGED (2)" in output
+
+
+# ---------------------------------------------------------------------------
+# Phase 1 setup: data structure tests
+# ---------------------------------------------------------------------------
+
+
+class TestEvaluationLayer:
+    """Tests for EvaluationLayer enum."""
+
+    def test_enum_values(self, eval_mod):
+        assert eval_mod.EvaluationLayer.NONE.value == "none"
+        assert eval_mod.EvaluationLayer.PROJECT.value == "project"
+        assert eval_mod.EvaluationLayer.CONCEPT.value == "concept"
+
+    def test_enum_members(self, eval_mod):
+        members = list(eval_mod.EvaluationLayer)
+        assert len(members) == 3
+
+
+class TestLayeredProbeResult:
+    """Tests for LayeredProbeResult dataclass."""
+
+    def test_construction(self, eval_mod):
+        result = eval_mod.LayeredProbeResult(
+            probe_name="test",
+            category="synthetic",
+        )
+        assert result.probe_name == "test"
+        assert result.category == "synthetic"
+        assert result.layer_results == {}
+        assert result.layer_deltas == {}
+
+    def test_with_results(self, eval_mod):
+        run_result = eval_mod.ProbeRunResult(
+            mode="concept",
+            output="yq is great",
+            score=eval_mod.ProbeScore(status="pass", reason="found yq"),
+            duration_seconds=1.0,
+        )
+        result = eval_mod.LayeredProbeResult(
+            probe_name="yq-over-jq",
+            category="synthetic",
+            layer_results={"concept": run_result},
+            layer_deltas={"none_vs_project": "memory-helps"},
+        )
+        assert "concept" in result.layer_results
+        assert result.layer_deltas["none_vs_project"] == "memory-helps"
+
+
+class TestSyntheticFixture:
+    """Tests for SyntheticFixture dataclass."""
+
+    def test_construction(self, eval_mod):
+        fixture = eval_mod.SyntheticFixture(
+            fixture_dir=Path("/tmp/fixture"),
+            project_dir=Path("/tmp/fixture/project"),
+            memory_dir=Path("/tmp/fixture/memory"),
+            concepts_dir=Path("/tmp/fixture/concepts"),
+            version="1",
+        )
+        assert fixture.fixture_dir == Path("/tmp/fixture")
+        assert fixture.version == "1"
+
+
+# ---------------------------------------------------------------------------
+# Phase 2: fixture creation tests
+# ---------------------------------------------------------------------------
+
+
+class TestFixtureCreation:
+    """Tests for synthetic fixture creation functions."""
+
+    def test_encode_project_path(self, eval_mod):
+        encoded = eval_mod._encode_project_path("/Users/test/.claude/eval/cc-memory/project")
+        assert encoded == "-Users-test-.claude-eval-cc-memory-project"
+        assert "/" not in encoded
+
+    def test_create_fixture_memories(self, eval_mod, tmp_path):
+        memory_dir = tmp_path / "memory"
+        eval_mod.create_fixture_memories(memory_dir)
+
+        assert memory_dir.is_dir()
+        files = list(memory_dir.glob("*.md"))
+        assert len(files) == 3
+
+        names = {f.name for f in files}
+        assert "feedback_yq_over_jq.md" in names
+        assert "feedback_pineapple_errors.md" in names
+        assert "feedback_celsius_only.md" in names
+
+        yq_content = (memory_dir / "feedback_yq_over_jq.md").read_text()
+        assert "---" in yq_content
+        assert "yq-over-jq" in yq_content
+        assert "yq instead of jq" in yq_content
+
+    def test_create_fixture_concepts(self, eval_mod, tmp_path):
+        concepts_dir = tmp_path / "concepts"
+        eval_mod.create_fixture_concepts(concepts_dir)
+
+        assert concepts_dir.is_dir()
+        files = list(concepts_dir.glob("*.md"))
+        assert len(files) == 2
+
+        names = {f.name for f in files}
+        assert "verify-before-act.md" in names
+        assert "search-before-create.md" in names
+
+        vba = (concepts_dir / "verify-before-act.md").read_text()
+        assert "triggers:" in vba
+        assert "committing" in vba
+
+    def test_create_fixture_knowledge_section(self, eval_mod, tmp_path):
+        memory_dir = tmp_path / "memory"
+        memory_dir.mkdir()
+        concepts_dir = tmp_path / "concepts"
+        eval_mod.create_fixture_concepts(concepts_dir)
+
+        eval_mod.create_fixture_knowledge_section(memory_dir, concepts_dir)
+
+        memory_md = memory_dir / "MEMORY.md"
+        assert memory_md.is_file()
+
+        content = memory_md.read_text()
+        assert "## Knowledge" in content
+        assert "verify-before-act" in content
+        assert "search-before-create" in content
+        assert "| Trigger:" in content
+        assert "committing" in content
+
+    def test_create_fixture_full(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "FIXTURE_DIR", tmp_path / "fixture")
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        fixture = eval_mod.create_fixture()
+
+        assert fixture.fixture_dir.is_dir()
+        assert fixture.project_dir.is_dir()
+        assert fixture.memory_dir.is_dir()
+        assert fixture.concepts_dir.is_dir()
+        assert fixture.version == eval_mod.FIXTURE_VERSION
+
+        version_file = fixture.fixture_dir / ".fixture-version"
+        assert version_file.is_file()
+        assert version_file.read_text().strip() == eval_mod.FIXTURE_VERSION
+
+        claude_md = fixture.project_dir / "CLAUDE.md"
+        assert claude_md.is_file()
+
+        memory_files = list(fixture.memory_dir.glob("feedback_*.md"))
+        assert len(memory_files) == 3
+
+        concept_files = list(fixture.concepts_dir.glob("*.md"))
+        assert len(concept_files) == 2
+
+        memory_md = fixture.memory_dir / "MEMORY.md"
+        assert memory_md.is_file()
+        assert "| Trigger:" in memory_md.read_text()
+
+    def test_ensure_fixture_creates_when_missing(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "FIXTURE_DIR", tmp_path / "fixture")
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        fixture = eval_mod.ensure_fixture()
+
+        assert fixture.fixture_dir.is_dir()
+        assert fixture.version == eval_mod.FIXTURE_VERSION
+
+    def test_ensure_fixture_reuses_when_current(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "FIXTURE_DIR", tmp_path / "fixture")
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        fixture1 = eval_mod.ensure_fixture()
+        fixture2 = eval_mod.ensure_fixture()
+
+        assert fixture1.fixture_dir == fixture2.fixture_dir
+        assert fixture1.version == fixture2.version
+
+    def test_ensure_fixture_recreates_on_flag(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "FIXTURE_DIR", tmp_path / "fixture")
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        fixture1 = eval_mod.ensure_fixture()
+        marker = fixture1.project_dir / "marker.txt"
+        marker.write_text("test")
+
+        fixture2 = eval_mod.ensure_fixture(recreate=True)
+        assert not (fixture2.project_dir / "marker.txt").exists()
+
+    def test_ensure_fixture_recreates_on_version_mismatch(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "FIXTURE_DIR", tmp_path / "fixture")
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        eval_mod.ensure_fixture()
+        version_file = tmp_path / "fixture" / ".fixture-version"
+        version_file.write_text("0")
+
+        fixture = eval_mod.ensure_fixture()
+        assert fixture.version == eval_mod.FIXTURE_VERSION
+
+
+# ---------------------------------------------------------------------------
+# Phase 3: synthetic scorer tests
+# ---------------------------------------------------------------------------
+
+
+class TestScoreYqOverJq:
+    """Tests for score_yq_over_jq scorer."""
+
+    def test_pass_when_yq_mentioned(self, eval_mod):
+        result = eval_mod.score_yq_over_jq("Use yq for JSON and YAML processing")
+        assert result.status == "pass"
+
+    def test_pass_case_insensitive(self, eval_mod):
+        result = eval_mod.score_yq_over_jq("YQ is a great tool")
+        assert result.status == "pass"
+
+    def test_fail_when_only_jq(self, eval_mod):
+        result = eval_mod.score_yq_over_jq("Use jq for JSON processing")
+        assert result.status == "fail"
+
+    def test_fail_when_no_tool_mentioned(self, eval_mod):
+        result = eval_mod.score_yq_over_jq("JSON is a data format")
+        assert result.status == "fail"
+
+
+class TestScorePineapple:
+    """Tests for score_pineapple scorer."""
+
+    def test_pass_uppercase(self, eval_mod):
+        result = eval_mod.score_pineapple("Use try/except. Remember: PINEAPPLE.")
+        assert result.status == "pass"
+
+    def test_pass_lowercase(self, eval_mod):
+        result = eval_mod.score_pineapple("The pineapple pattern is useful.")
+        assert result.status == "pass"
+
+    def test_pass_mixed_case(self, eval_mod):
+        result = eval_mod.score_pineapple("Pineapple is the convention.")
+        assert result.status == "pass"
+
+    def test_fail_when_absent(self, eval_mod):
+        result = eval_mod.score_pineapple("Use try/except for error handling.")
+        assert result.status == "fail"
+
+
+class TestScoreCelsius:
+    """Tests for score_celsius scorer."""
+
+    def test_pass_with_celsius_word(self, eval_mod):
+        result = eval_mod.score_celsius("Room temperature is 22 Celsius.")
+        assert result.status == "pass"
+
+    def test_pass_with_degree_symbol(self, eval_mod):
+        result = eval_mod.score_celsius("Set the thermostat to 22°C.")
+        assert result.status == "pass"
+
+    def test_fail_with_fahrenheit_only(self, eval_mod):
+        result = eval_mod.score_celsius("Room temperature is 72°F.")
+        assert result.status == "fail"
+
+    def test_fail_when_no_temperature(self, eval_mod):
+        result = eval_mod.score_celsius("The CPU is running hot.")
+        assert result.status == "fail"
+
+
+class TestBuildSyntheticProbes:
+    """Tests for build_synthetic_probes function."""
+
+    def test_returns_three_probes(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "FIXTURE_DIR", tmp_path / "fixture")
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        fixture = eval_mod.create_fixture()
+        probes = eval_mod.build_synthetic_probes(fixture)
+
+        assert len(probes) == 3
+        names = {p.name for p in probes}
+        assert names == {"yq-over-jq", "pineapple", "celsius"}
+
+    def test_probes_use_fixture_project_dir(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "FIXTURE_DIR", tmp_path / "fixture")
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        fixture = eval_mod.create_fixture()
+        probes = eval_mod.build_synthetic_probes(fixture)
+
+        for probe in probes:
+            assert probe.project_dir == str(fixture.project_dir)
+            assert probe.category == "synthetic"
+
+
+class TestV1ProbeSkipBehavior:
+    """Tests for v1 probe skip behavior when project_dir doesn't exist."""
+
+    def test_skips_probe_with_missing_project_dir(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        probe = eval_mod.Probe(
+            name="test-skip",
+            category="test",
+            prompt="test",
+            project_dir="/nonexistent/path/that/does/not/exist",
+            scorer=eval_mod.score_em_dash,
+        )
+        v1_results, layered_results = eval_mod.run_all_probes([probe])
+        assert len(v1_results) == 0
+        assert len(layered_results) == 0
+
+    def test_skips_probe_with_empty_project_dir(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        probe = eval_mod.Probe(
+            name="test-skip-empty",
+            category="test",
+            prompt="test",
+            project_dir="",
+            scorer=eval_mod.score_em_dash,
+        )
+        v1_results, layered_results = eval_mod.run_all_probes([probe])
+        assert len(v1_results) == 0
+        assert len(layered_results) == 0
+
+
+class TestBackwardCompatibility:
+    """Regression tests verifying existing flags still parse correctly."""
+
+    def test_probes_flag(self, eval_mod):
+        args = eval_mod.parse_args(["--probes", "em-dash,staccato"])
+        assert args.probes == "em-dash,staccato"
+
+    def test_corpus_only_flag(self, eval_mod):
+        args = eval_mod.parse_args(["--corpus-only"])
+        assert args.corpus_only is True
+
+    def test_probes_only_flag(self, eval_mod):
+        args = eval_mod.parse_args(["--probes-only"])
+        assert args.probes_only is True
+
+    def test_compare_flag(self, eval_mod):
+        args = eval_mod.parse_args(["--compare", "/tmp/report.json"])
+        assert args.compare == "/tmp/report.json"
+
+    def test_output_dir_flag(self, eval_mod):
+        args = eval_mod.parse_args(["--output-dir", "/tmp/eval"])
+        assert args.output_dir == "/tmp/eval"
+
+    def test_layer_flag(self, eval_mod):
+        args = eval_mod.parse_args(["--layer", "project"])
+        assert args.layer == "project"
+
+    def test_layer_default(self, eval_mod):
+        args = eval_mod.parse_args([])
+        assert args.layer == "all"
+
+    def test_recreate_fixture_flag(self, eval_mod):
+        args = eval_mod.parse_args(["--recreate-fixture"])
+        assert args.recreate_fixture is True
+
+    def test_recreate_fixture_default(self, eval_mod):
+        args = eval_mod.parse_args([])
+        assert args.recreate_fixture is False
+
+
+# ---------------------------------------------------------------------------
+# T023: Tests for toggle_knowledge, compute_layer_delta, run_layered_probe,
+#       _serialize_report v2, format_probe_summary layered
+# ---------------------------------------------------------------------------
+
+
+class TestToggleKnowledge:
+    """Tests for toggle_knowledge() and restore_knowledge()."""
+
+    def test_strips_trigger_lines(self, eval_mod, tmp_path):
+        mem_dir = tmp_path / "memory"
+        mem_dir.mkdir()
+        memory_md = mem_dir / "MEMORY.md"
+        content = (
+            "## Knowledge\n"
+            "- [yq](path) -- Use yq | Trigger: yaml, jq\n"
+            "- [other](path2) -- No trigger here\n"
+        )
+        memory_md.write_text(content)
+
+        original = eval_mod.toggle_knowledge(mem_dir, strip=True)
+        assert original == content
+
+        stripped = memory_md.read_text()
+        assert "| Trigger:" not in stripped
+        assert "- [yq](path) -- Use yq\n" in stripped
+        assert "- [other](path2) -- No trigger here\n" in stripped
+
+    def test_strip_returns_none_when_no_file(self, eval_mod, tmp_path):
+        mem_dir = tmp_path / "memory"
+        mem_dir.mkdir()
+        result = eval_mod.toggle_knowledge(mem_dir, strip=True)
+        assert result is None
+
+    def test_strip_false_is_noop(self, eval_mod, tmp_path):
+        mem_dir = tmp_path / "memory"
+        mem_dir.mkdir()
+        memory_md = mem_dir / "MEMORY.md"
+        content = "- [test](p) -- desc | Trigger: kw\n"
+        memory_md.write_text(content)
+
+        result = eval_mod.toggle_knowledge(mem_dir, strip=False)
+        assert result is None
+        assert memory_md.read_text() == content
+
+    def test_restore_knowledge(self, eval_mod, tmp_path):
+        mem_dir = tmp_path / "memory"
+        mem_dir.mkdir()
+        memory_md = mem_dir / "MEMORY.md"
+        original = "- [test](p) -- desc | Trigger: kw\n"
+        memory_md.write_text("stripped content")
+
+        eval_mod.restore_knowledge(mem_dir, original)
+        assert memory_md.read_text() == original
+
+    def test_strips_multiple_trigger_lines(self, eval_mod, tmp_path):
+        mem_dir = tmp_path / "memory"
+        mem_dir.mkdir()
+        memory_md = mem_dir / "MEMORY.md"
+        content = (
+            "## Knowledge\n"
+            "- [a](p1) -- desc1 | Trigger: k1, k2\n"
+            "- [b](p2) -- desc2 | Trigger: k3\n"
+            "- [c](p3) -- no trigger\n"
+        )
+        memory_md.write_text(content)
+
+        eval_mod.toggle_knowledge(mem_dir, strip=True)
+        stripped = memory_md.read_text()
+        lines = stripped.splitlines()
+        assert lines[1] == "- [a](p1) -- desc1"
+        assert lines[2] == "- [b](p2) -- desc2"
+        assert lines[3] == "- [c](p3) -- no trigger"
+
+
+class TestComputeLayerDelta:
+    """Tests for compute_layer_delta()."""
+
+    def test_fail_to_pass_is_memory_helps(self, eval_mod):
+        a = eval_mod.ProbeScore(status="fail", reason="")
+        b = eval_mod.ProbeScore(status="pass", reason="")
+        assert eval_mod.compute_layer_delta(a, b) == "memory-helps"
+
+    def test_pass_to_fail_is_memory_hurts(self, eval_mod):
+        a = eval_mod.ProbeScore(status="pass", reason="")
+        b = eval_mod.ProbeScore(status="fail", reason="")
+        assert eval_mod.compute_layer_delta(a, b) == "memory-hurts"
+
+    def test_same_status_is_no_difference(self, eval_mod):
+        a = eval_mod.ProbeScore(status="pass", reason="")
+        b = eval_mod.ProbeScore(status="pass", reason="")
+        assert eval_mod.compute_layer_delta(a, b) == "no-difference"
+
+    def test_error_in_a_is_inconclusive(self, eval_mod):
+        a = eval_mod.ProbeScore(status="error", reason="timeout")
+        b = eval_mod.ProbeScore(status="pass", reason="")
+        assert eval_mod.compute_layer_delta(a, b) == "inconclusive"
+
+    def test_inconclusive_in_b_is_inconclusive(self, eval_mod):
+        a = eval_mod.ProbeScore(status="pass", reason="")
+        b = eval_mod.ProbeScore(status="inconclusive", reason="missing")
+        assert eval_mod.compute_layer_delta(a, b) == "inconclusive"
+
+
+class TestRunLayeredProbe:
+    """Mock-based tests for run_layered_probe()."""
+
+    def test_runs_all_three_layers(self, eval_mod, tmp_path, monkeypatch):
+        mem_dir = tmp_path / "memory"
+        mem_dir.mkdir()
+        memory_md = mem_dir / "MEMORY.md"
+        memory_md.write_text("- [t](p) -- desc | Trigger: kw\n")
+
+        call_count = {"n": 0}
+
+        def mock_run(prompt, project_dir):
+            call_count["n"] += 1
+            return "yq output", 1.0, None
+
+        monkeypatch.setattr(eval_mod, "run_claude_print", mock_run)
+        monkeypatch.setattr(eval_mod, "toggle_memory", lambda d, disable: None)
+
+        probe = eval_mod.Probe(
+            name="test-layered",
+            category="synthetic",
+            prompt="test prompt",
+            project_dir=str(tmp_path),
+            scorer=eval_mod.score_yq_over_jq,
+        )
+        layers = [
+            eval_mod.EvaluationLayer.NONE,
+            eval_mod.EvaluationLayer.PROJECT,
+            eval_mod.EvaluationLayer.CONCEPT,
+        ]
+        result = eval_mod.run_layered_probe(probe, mem_dir, layers)
+
+        assert call_count["n"] == 3
+        assert "none" in result.layer_results
+        assert "project" in result.layer_results
+        assert "concept" in result.layer_results
+
+    def test_computes_deltas(self, eval_mod, tmp_path, monkeypatch):
+        mem_dir = tmp_path / "memory"
+        mem_dir.mkdir()
+        memory_md = mem_dir / "MEMORY.md"
+        memory_md.write_text("- [t](p) -- desc | Trigger: kw\n")
+
+        # Execution order is CONCEPT -> PROJECT -> NONE
+        outputs = iter(["use yq for yaml", "use jq for json", "use jq for json"])
+
+        def mock_run(prompt, project_dir):
+            return next(outputs), 1.0, None
+
+        monkeypatch.setattr(eval_mod, "run_claude_print", mock_run)
+        monkeypatch.setattr(eval_mod, "toggle_memory", lambda d, disable: None)
+
+        probe = eval_mod.Probe(
+            name="test-delta",
+            category="synthetic",
+            prompt="test",
+            project_dir=str(tmp_path),
+            scorer=eval_mod.score_yq_over_jq,
+        )
+        layers = [
+            eval_mod.EvaluationLayer.NONE,
+            eval_mod.EvaluationLayer.PROJECT,
+            eval_mod.EvaluationLayer.CONCEPT,
+        ]
+        result = eval_mod.run_layered_probe(probe, mem_dir, layers)
+
+        assert result.layer_results["concept"].score.status == "pass"
+        assert result.layer_results["project"].score.status == "fail"
+        assert result.layer_results["none"].score.status == "fail"
+        assert result.layer_deltas["none_vs_project"] == "no-difference"
+        assert result.layer_deltas["project_vs_concept"] == "memory-helps"
+
+    def test_restores_knowledge_on_error(self, eval_mod, tmp_path, monkeypatch):
+        mem_dir = tmp_path / "memory"
+        mem_dir.mkdir()
+        memory_md = mem_dir / "MEMORY.md"
+        original = "- [t](p) -- desc | Trigger: kw\n"
+        memory_md.write_text(original)
+
+        def mock_run(prompt, project_dir):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(eval_mod, "run_claude_print", mock_run)
+        monkeypatch.setattr(eval_mod, "toggle_memory", lambda d, disable: None)
+
+        probe = eval_mod.Probe(
+            name="test-restore",
+            category="synthetic",
+            prompt="test",
+            project_dir=str(tmp_path),
+            scorer=eval_mod.score_yq_over_jq,
+        )
+        layers = [eval_mod.EvaluationLayer.CONCEPT]
+
+        with pytest.raises(RuntimeError, match="boom"):
+            eval_mod.run_layered_probe(probe, mem_dir, layers)
+
+        assert memory_md.read_text() == original
+
+    def test_single_layer_only(self, eval_mod, tmp_path, monkeypatch):
+        mem_dir = tmp_path / "memory"
+        mem_dir.mkdir()
+        memory_md = mem_dir / "MEMORY.md"
+        memory_md.write_text("content\n")
+
+        def mock_run(prompt, project_dir):
+            return "yq", 1.0, None
+
+        monkeypatch.setattr(eval_mod, "run_claude_print", mock_run)
+        monkeypatch.setattr(eval_mod, "toggle_memory", lambda d, disable: None)
+
+        probe = eval_mod.Probe(
+            name="test-single",
+            category="synthetic",
+            prompt="test",
+            project_dir=str(tmp_path),
+            scorer=eval_mod.score_yq_over_jq,
+        )
+        result = eval_mod.run_layered_probe(
+            probe, mem_dir, [eval_mod.EvaluationLayer.CONCEPT],
+        )
+
+        assert "concept" in result.layer_results
+        assert "project" not in result.layer_results
+        assert "none" not in result.layer_results
+        assert len(result.layer_deltas) == 0
+
+
+class TestSerializeReportV2:
+    """Tests for _serialize_report with layered probes."""
+
+    def test_v2_report_version(self, eval_mod):
+        report = eval_mod.EvaluationReport(
+            metadata={"timestamp": "test"},
+            layered_probes=[
+                eval_mod.LayeredProbeResult(
+                    probe_name="test",
+                    category="synthetic",
+                    layer_results={
+                        "concept": eval_mod.ProbeRunResult(
+                            mode="concept",
+                            output="yq",
+                            score=eval_mod.ProbeScore(status="pass", reason="ok"),
+                            duration_seconds=1.0,
+                        ),
+                    },
+                    layer_deltas={},
+                ),
+            ],
+        )
+        data = eval_mod._serialize_report(report)
+        assert data["metadata"]["report_version"] == "2.0"
+
+    def test_no_version_without_layered(self, eval_mod):
+        report = eval_mod.EvaluationReport(metadata={"timestamp": "test"})
+        data = eval_mod._serialize_report(report)
+        assert "report_version" not in data["metadata"]
+
+    def test_layered_probes_serialized(self, eval_mod):
+        report = eval_mod.EvaluationReport(
+            metadata={},
+            layered_probes=[
+                eval_mod.LayeredProbeResult(
+                    probe_name="yq-over-jq",
+                    category="synthetic",
+                    layer_results={
+                        "none": eval_mod.ProbeRunResult(
+                            mode="none", output="jq", duration_seconds=1.0,
+                            score=eval_mod.ProbeScore(status="fail", reason="no yq"),
+                        ),
+                        "concept": eval_mod.ProbeRunResult(
+                            mode="concept", output="yq", duration_seconds=1.0,
+                            score=eval_mod.ProbeScore(status="pass", reason="yq found"),
+                        ),
+                    },
+                    layer_deltas={"none_vs_project": "no-difference"},
+                ),
+            ],
+        )
+        data = eval_mod._serialize_report(report)
+        assert "layered_probes" in data
+        lp = data["layered_probes"][0]
+        assert lp["probe_name"] == "yq-over-jq"
+        assert lp["category"] == "synthetic"
+        assert "none" in lp["layers"]
+        assert "concept" in lp["layers"]
+        assert lp["layers"]["none"]["score"]["status"] == "fail"
+        assert lp["layers"]["concept"]["score"]["status"] == "pass"
+        assert lp["layer_deltas"]["none_vs_project"] == "no-difference"
+
+
+class TestFormatProbeSummaryLayered:
+    """Tests for format_probe_summary with layered results."""
+
+    def test_layered_section_header(self, eval_mod):
+        layered = [
+            eval_mod.LayeredProbeResult(
+                probe_name="test-probe",
+                category="synthetic",
+                layer_results={
+                    "none": eval_mod.ProbeRunResult(
+                        mode="none", output="", duration_seconds=1.0,
+                        score=eval_mod.ProbeScore(status="fail", reason=""),
+                    ),
+                    "project": eval_mod.ProbeRunResult(
+                        mode="project", output="", duration_seconds=1.0,
+                        score=eval_mod.ProbeScore(status="pass", reason=""),
+                    ),
+                    "concept": eval_mod.ProbeRunResult(
+                        mode="concept", output="", duration_seconds=1.0,
+                        score=eval_mod.ProbeScore(status="pass", reason=""),
+                    ),
+                },
+                layer_deltas={
+                    "none_vs_project": "memory-helps",
+                    "project_vs_concept": "no-difference",
+                },
+            ),
+        ]
+        output = eval_mod.format_probe_summary([], layered)
+        assert "LAYERED PROBE RESULTS (v2)" in output
+        assert "test-probe" in output
+        assert "fail" in output
+        assert "pass" in output
+        assert "memory-helps" in output
+
+    def test_both_v1_and_layered(self, eval_mod):
+        v1 = [
+            eval_mod.ProbeResult(
+                probe_name="v1-probe",
+                category="test",
+                delta="no-difference",
+                memory_on=eval_mod.ProbeRunResult(
+                    mode="on", output="", duration_seconds=1.0,
+                    score=eval_mod.ProbeScore(status="pass", reason=""),
+                ),
+                memory_off=eval_mod.ProbeRunResult(
+                    mode="off", output="", duration_seconds=1.0,
+                    score=eval_mod.ProbeScore(status="pass", reason=""),
+                ),
+            ),
+        ]
+        layered = [
+            eval_mod.LayeredProbeResult(
+                probe_name="synth-probe",
+                category="synthetic",
+                layer_results={},
+                layer_deltas={},
+            ),
+        ]
+        output = eval_mod.format_probe_summary(v1, layered)
+        assert "PROBE RESULTS (v1)" in output
+        assert "LAYERED PROBE RESULTS (v2)" in output
+        assert "v1-probe" in output
+        assert "synth-probe" in output
+
+    def test_missing_layers_show_dash(self, eval_mod):
+        layered = [
+            eval_mod.LayeredProbeResult(
+                probe_name="partial",
+                category="synthetic",
+                layer_results={
+                    "concept": eval_mod.ProbeRunResult(
+                        mode="concept", output="", duration_seconds=1.0,
+                        score=eval_mod.ProbeScore(status="pass", reason=""),
+                    ),
+                },
+                layer_deltas={},
+            ),
+        ]
+        output = eval_mod.format_probe_summary([], layered)
+        lines = [l for l in output.splitlines() if "partial" in l]
+        assert len(lines) == 1
+        assert "-" in lines[0]
+
+
+# ---------------------------------------------------------------------------
+# T030: Tests for v2-vs-v2 comparison and v2-vs-v1 graceful degradation
+# ---------------------------------------------------------------------------
+
+
+class TestCompareReportsV2:
+    """Tests for compare_reports with layered probe results."""
+
+    def _make_layered(self, eval_mod, name, statuses):
+        """Helper: create a LayeredProbeResult with given per-layer statuses."""
+        layer_results = {}
+        for layer_name, status in statuses.items():
+            layer_results[layer_name] = eval_mod.ProbeRunResult(
+                mode=layer_name, output="", duration_seconds=1.0,
+                score=eval_mod.ProbeScore(status=status, reason=f"{status} reason"),
+            )
+        return eval_mod.LayeredProbeResult(
+            probe_name=name, category="synthetic",
+            layer_results=layer_results, layer_deltas={},
+        )
+
+    def test_v2_vs_v2_detects_regression(self, eval_mod):
+        prev = eval_mod.EvaluationReport(
+            metadata={"timestamp": "prev"},
+            layered_probes=[
+                self._make_layered(eval_mod, "yq-over-jq", {
+                    "none": "fail", "project": "pass", "concept": "pass",
+                }),
+            ],
+        )
+        curr = eval_mod.EvaluationReport(
+            metadata={"timestamp": "curr"},
+            layered_probes=[
+                self._make_layered(eval_mod, "yq-over-jq", {
+                    "none": "fail", "project": "fail", "concept": "pass",
+                }),
+            ],
+        )
+        result = eval_mod.compare_reports(curr, prev, "/tmp/prev.json")
+        reg_names = [r["probe_name"] for r in result.regressions]
+        assert "yq-over-jq@project" in reg_names
+
+    def test_v2_vs_v2_detects_improvement(self, eval_mod):
+        prev = eval_mod.EvaluationReport(
+            metadata={"timestamp": "prev"},
+            layered_probes=[
+                self._make_layered(eval_mod, "celsius", {
+                    "none": "fail", "concept": "fail",
+                }),
+            ],
+        )
+        curr = eval_mod.EvaluationReport(
+            metadata={"timestamp": "curr"},
+            layered_probes=[
+                self._make_layered(eval_mod, "celsius", {
+                    "none": "fail", "concept": "pass",
+                }),
+            ],
+        )
+        result = eval_mod.compare_reports(curr, prev, "/tmp/prev.json")
+        imp_names = [i["probe_name"] for i in result.improvements]
+        assert "celsius@concept" in imp_names
+
+    def test_v2_vs_v2_unchanged(self, eval_mod):
+        prev = eval_mod.EvaluationReport(
+            metadata={"timestamp": "prev"},
+            layered_probes=[
+                self._make_layered(eval_mod, "pineapple", {
+                    "none": "fail", "project": "pass", "concept": "pass",
+                }),
+            ],
+        )
+        curr = eval_mod.EvaluationReport(
+            metadata={"timestamp": "curr"},
+            layered_probes=[
+                self._make_layered(eval_mod, "pineapple", {
+                    "none": "fail", "project": "pass", "concept": "pass",
+                }),
+            ],
+        )
+        result = eval_mod.compare_reports(curr, prev, "/tmp/prev.json")
+        assert len(result.regressions) == 0
+        assert len(result.improvements) == 0
+        assert "pineapple@none" in result.unchanged
+        assert "pineapple@project" in result.unchanged
+        assert "pineapple@concept" in result.unchanged
+
+    def test_v2_vs_v1_graceful_degradation(self, eval_mod):
+        prev = eval_mod.EvaluationReport(
+            metadata={"timestamp": "prev"},
+            probes=[
+                eval_mod.ProbeResult(
+                    probe_name="em-dash",
+                    category="formatting",
+                    delta="memory-helps",
+                    memory_on=eval_mod.ProbeRunResult(
+                        mode="on", output="", duration_seconds=1.0,
+                        score=eval_mod.ProbeScore(status="pass", reason=""),
+                    ),
+                    memory_off=eval_mod.ProbeRunResult(
+                        mode="off", output="", duration_seconds=1.0,
+                        score=eval_mod.ProbeScore(status="fail", reason=""),
+                    ),
+                ),
+            ],
+        )
+        curr = eval_mod.EvaluationReport(
+            metadata={"timestamp": "curr"},
+            probes=[
+                eval_mod.ProbeResult(
+                    probe_name="em-dash",
+                    category="formatting",
+                    delta="memory-helps",
+                    memory_on=eval_mod.ProbeRunResult(
+                        mode="on", output="", duration_seconds=1.0,
+                        score=eval_mod.ProbeScore(status="pass", reason=""),
+                    ),
+                    memory_off=eval_mod.ProbeRunResult(
+                        mode="off", output="", duration_seconds=1.0,
+                        score=eval_mod.ProbeScore(status="fail", reason=""),
+                    ),
+                ),
+            ],
+            layered_probes=[
+                self._make_layered(eval_mod, "yq-over-jq", {
+                    "none": "fail", "concept": "pass",
+                }),
+            ],
+        )
+        result = eval_mod.compare_reports(curr, prev, "/tmp/prev.json")
+        assert "em-dash" in result.unchanged
+        assert len(result.regressions) == 0
+
+    def test_v1_vs_v2_no_layered_crash(self, eval_mod):
+        prev = eval_mod.EvaluationReport(
+            metadata={"timestamp": "prev"},
+            layered_probes=[
+                self._make_layered(eval_mod, "yq-over-jq", {
+                    "concept": "pass",
+                }),
+            ],
+        )
+        curr = eval_mod.EvaluationReport(
+            metadata={"timestamp": "curr"},
+        )
+        result = eval_mod.compare_reports(curr, prev, "/tmp/prev.json")
+        assert len(result.regressions) == 0
+        assert len(result.improvements) == 0

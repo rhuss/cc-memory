@@ -31,6 +31,8 @@ Each project's MEMORY.md may contain a `## Knowledge` section with one-line entr
 
 When you see a knowledge entry like `- [verify-before-act](path) — description`, read the linked file when the current task matches the pattern. The knowledge file contains the full context (membership, related concepts, evolution history).
 
+Some knowledge entries include trigger phrases: `- [name](path) — description | Trigger: keyword1, keyword2`. When your current task matches any of the listed trigger keywords, read the linked concept file before proceeding. Triggers make concept activation explicit rather than relying on pattern matching alone.
+
 Do NOT modify the `## Knowledge` section manually. It is regenerated on every sync and distillation run.
 
 ## Cross-Project Insights
@@ -76,4 +78,5 @@ This search-first behavior applies to all memory types (user, feedback, project,
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
+at specs/009-eval-v2-concept-triggers/plan.md
 <!-- SPECKIT END -->

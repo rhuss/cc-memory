@@ -454,19 +454,45 @@ uv run memory/scripts/eval-memory.py --compare ~/.claude/eval/eval-2026-07-10-12
 
 # Custom output directory
 uv run memory/scripts/eval-memory.py --output-dir /tmp/eval-results
+
+# Run three-layer evaluation (none/project/concept)
+uv run memory/scripts/eval-memory.py --layer all
+
+# Run only a specific layer
+uv run memory/scripts/eval-memory.py --layer project
+
+# Recreate the synthetic test fixture
+uv run memory/scripts/eval-memory.py --recreate-fixture
 ```
 
 ### How probes work
 
 Each probe runs a fixed prompt through `claude --print` twice: once with the project's memory directory present (memory-on), once with it temporarily renamed (memory-off). Both outputs are scored by a deterministic pattern-matching function. The delta between scores tells you whether memory helped, hurt, or made no difference.
 
-The 10 built-in probes cover three categories:
+The built-in probes cover four categories:
 
 | Category | Probes | What they test |
 |----------|--------|----------------|
 | Writing style | em-dash, staccato, here-is | Whether memories enforce style rules (no em-dashes, no staccato sentences, no "Here is" openings) |
 | Workflow behavior | preserve-hooks, trait-reg, verify-config, no-auto-merge | Whether memories guide correct tool usage (merge into existing hooks, check multiple registration locations, read config before acting, ask before merging) |
 | Cross-project | cross-project, og-image, search-first | Whether concept knowledge transfers (verify state before mutating, check OG images before posting, search before creating memories) |
+| Synthetic | yq-over-jq, pineapple, celsius | Portable probes using a self-contained test fixture. Test whether deliberate, unusual rules (prefer yq over jq, use PINEAPPLE as error keyword, use Celsius) are picked up from synthetic memories |
+
+### Three-layer evaluation
+
+Synthetic probes support three-layer testing to measure how different levels of memory context affect Claude's behavior:
+
+| Layer | What's active | What it measures |
+|-------|---------------|------------------|
+| None | Memory directory disabled | Baseline: Claude with no project memory |
+| Project | Memories present, Knowledge triggers stripped | Whether project-scoped memories alone influence behavior |
+| Concept | Full stack with Knowledge triggers | Whether trigger-based concept activation adds value on top of project memories |
+
+The `--layer` flag controls which layers run. Use `--layer all` (default) for the full comparison, or `--layer project` to test a single layer. Results show per-layer scores and deltas (None->Project, Project->Concept) to quantify the contribution of each layer.
+
+### Trigger-based concept activation
+
+Knowledge entries in MEMORY.md can include trigger phrases: `- [name](path) -- description | Trigger: keyword1, keyword2`. When a concept file has a `triggers` field in its frontmatter, the sync script appends these triggers to the Knowledge entry. Claude reads the linked concept file when the current task matches any trigger keyword, making concept activation explicit rather than relying on pattern matching alone.
 
 ### Output
 

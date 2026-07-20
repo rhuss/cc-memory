@@ -658,6 +658,75 @@ class TestBuildKnowledgeEntries:
         assert "cc-memory" in km
         assert "insight-x" in km["cc-memory"]
 
+    def test_concept_with_triggers(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        out = tmp_path / "vault"
+        concepts = out / "concepts"
+        concepts.mkdir(parents=True)
+
+        concept_file = concepts / "verify-before-act.md"
+        concept_file.write_text(textwrap.dedent("""\
+            ---
+            name: verify-before-act
+            description: Read current state before acting
+            triggers: verify, check state, read before write
+            ---
+
+            ## Membership
+
+            - `cc-memory/feedback_verify.md` -- verify first
+        """), encoding="utf-8")
+
+        km = sync_mod.build_knowledge_entries(out)
+        assert "cc-memory" in km
+        entry = km["cc-memory"]
+        assert "| Trigger: verify, check state, read before write" in entry
+
+    def test_concept_without_triggers(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        out = tmp_path / "vault"
+        concepts = out / "concepts"
+        concepts.mkdir(parents=True)
+
+        concept_file = concepts / "no-trigger.md"
+        concept_file.write_text(textwrap.dedent("""\
+            ---
+            name: no-trigger
+            description: No trigger field
+            ---
+
+            ## Membership
+
+            - `cc-memory/feedback_x.md` -- x
+        """), encoding="utf-8")
+
+        km = sync_mod.build_knowledge_entries(out)
+        assert "cc-memory" in km
+        entry = km["cc-memory"]
+        assert "| Trigger:" not in entry
+        assert "no-trigger" in entry
+
+    def test_trigger_entry_format(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        out = tmp_path / "vault"
+        concepts = out / "concepts"
+        concepts.mkdir(parents=True)
+
+        concept_file = concepts / "search-first.md"
+        concept_file.write_text(textwrap.dedent("""\
+            ---
+            name: search-first
+            description: Search before creating
+            triggers: search, lookup, find existing
+            ---
+
+            ## Membership
+
+            - `cc-memory/feedback_search.md` -- search
+        """), encoding="utf-8")
+
+        km = sync_mod.build_knowledge_entries(out)
+        entry = km["cc-memory"]
+        assert entry.startswith("- [search-first](")
+        assert "| Trigger: search, lookup, find existing\n" in entry
+
     def test_skips_retired_concepts(self, sync_mod: ModuleType, tmp_path: Path) -> None:
         out = tmp_path / "vault"
         concepts = out / "concepts"
