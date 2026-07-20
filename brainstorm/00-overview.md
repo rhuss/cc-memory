@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-07-16
+Last updated: 2026-07-20
 
 ## Sessions
 
@@ -8,7 +8,7 @@ Last updated: 2026-07-16
 |---|------|-------|--------|------|-------|
 | 18 | 2026-06-26 | memory-enrichment-layer | spec-created | 004, 005, 006 | - |
 | 19 | 2026-07-02 | global-selective-memory | active | - | - |
-| 20 | 2026-07-02 | memory-evaluation | active | - | - |
+| 20 | 2026-07-02 | memory-evaluation | active | 008 | - |
 | 21 | 2026-07-10 | sync-script-python-rewrite | spec-created | 007 | - |
 
 ## Archived Sessions (attic/)
@@ -27,9 +27,17 @@ Last updated: 2026-07-16
 - Should the global index include project-specific memories promoted by activation, or only concepts and insights? (from #19)
 - What metrics would be convincing to someone who has never used the system? (from #20)
 - How does the evaluation approach change when global selective memory (#19) is implemented? (from #20)
-- Exact `claude --print` invocation flags and working directory per probe (from #20 revisit)
-- How to handle non-determinism in probes (run N times?) (from #20 revisit)
-- Whether probes needing project context (trait-reg, preserve-hooks) need a synthetic test project (from #20 revisit)
+- What trigger phrase format works reliably for Claude? Keyword list vs. natural language description (from #20 revisit 2026-07-20)
+- Should the eval fixture include real concept files or synthetic ones? (from #20 revisit 2026-07-20)
+- How to score "concept was loaded" vs. "concept influenced the output"? (from #20 revisit 2026-07-20)
+- Does the CLAUDE.md instruction for concept loading need to be project-specific or global? (from #20 revisit 2026-07-20)
+
+## Closed Threads (2026-07-20)
+
+- ~~Exact `claude --print` invocation flags and working directory per probe~~ → Resolved in spec 008 (from #20 revisit)
+- ~~Whether probes need a synthetic test project~~ → Yes, synthetic fixture at `~/.claude/eval/cc-memory/` (from #20 revisit 2026-07-20)
+- ~~How to handle non-determinism~~ → Single run for v1, deferred to future (from #20 revisit)
+- ~~Cross-project memory mechanism~~ → Trigger-in-MEMORY.md with lazy loading, not concept file injection or MCP (from #20 revisit 2026-07-20)
 
 ## Closed Threads (2026-07-14, 2026-07-16)
 
