@@ -1164,7 +1164,7 @@ class TestFixtureCreation:
 
     def test_encode_project_path(self, eval_mod):
         encoded = eval_mod._encode_project_path("/Users/test/.claude/eval/cc-memory/project")
-        assert encoded == "-Users-test-.claude-eval-cc-memory-project"
+        assert encoded == "-Users-test--claude-eval-cc-memory-project"
         assert "/" not in encoded
 
     def test_create_fixture_memories(self, eval_mod, tmp_path):

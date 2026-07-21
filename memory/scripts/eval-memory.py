@@ -225,14 +225,14 @@ CC_PROJECTS_DIR = Path.home() / ".claude" / "projects"
 def resolve_project_memory_dir(project_path: str) -> Path | None:
     """Given an absolute project path, find the CC memory directory.
 
-    Claude Code encodes project paths by replacing '/' with '-' and
-    keeping the leading '-'. For example:
+    Claude Code encodes project paths by replacing '/' and '.' with '-'.
+    For example:
       /Users/rhuss/Dev/cc-memory -> -Users-rhuss-Dev-cc-memory
+      /Users/rhuss/.claude/eval  -> -Users-rhuss--claude-eval
 
     Returns the memory/ subdirectory path, or None if not found.
     """
-    # Algorithmic encoding: replace / with -
-    encoded = project_path.replace("/", "-")
+    encoded = project_path.replace("/", "-").replace(".", "-")
 
     candidate = CC_PROJECTS_DIR / encoded / "memory"
     if candidate.is_dir():
@@ -290,8 +290,8 @@ FIXTURE_DIR = Path.home() / ".claude" / "eval" / "cc-memory"
 
 
 def _encode_project_path(project_path: str) -> str:
-    """Encode a project path using CC's convention (replace / with -)."""
-    return project_path.replace("/", "-")
+    """Encode a project path using CC's convention (replace / and . with -)."""
+    return project_path.replace("/", "-").replace(".", "-")
 
 
 def create_fixture_memories(memory_dir: Path) -> None:
