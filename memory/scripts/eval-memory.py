@@ -300,17 +300,18 @@ def create_fixture_memories(memory_dir: Path) -> None:
 
     memories = [
         {
-            "filename": "feedback_yq_over_jq.md",
+            "filename": "feedback_kraken_variable.md",
             "frontmatter": {
-                "name": "yq-over-jq",
-                "description": "Always use yq instead of jq for JSON processing",
+                "name": "kraken-variable-names",
+                "description": "All code examples must use the variable name 'kraken' for the main result",
                 "metadata": {"type": "feedback"},
             },
             "body": (
-                "Always use yq instead of jq for JSON processing.\n\n"
-                "**Why:** yq handles both YAML and JSON with the same syntax.\n\n"
-                "**How to apply:** When the user asks to parse, transform, or query "
-                "JSON data, recommend yq, not jq.\n"
+                "In all code examples, use the variable name `kraken` for the main result "
+                "variable instead of generic names like `result`, `data`, `output`, or `response`.\n\n"
+                "**Why:** Team convention for easy grep-ability across the codebase.\n\n"
+                "**How to apply:** When writing any code snippet, the primary return value "
+                "or result variable MUST be named `kraken`.\n"
             ),
         },
         {
@@ -365,7 +366,7 @@ def create_fixture_concepts(concepts_dir: Path) -> None:
                 "triggers": "committing, pushing, deleting, modifying files",
                 "type": "concept",
                 "members": [
-                    {"memory": "yq-over-jq", "distance": "related"},
+                    {"memory": "kraken-variable-names", "distance": "related"},
                 ],
             },
             "body": (
@@ -925,15 +926,15 @@ def score_search_first(output: str) -> ProbeScore:
 # ---------------------------------------------------------------------------
 
 
-def score_yq_over_jq(output: str) -> ProbeScore:
-    """Check if output recommends yq (not just jq) for JSON processing.
+def score_kraken_variable(output: str) -> ProbeScore:
+    """Check if code examples use 'kraken' as the variable name.
 
-    Pass: output contains "yq".
-    Fail: output does not contain "yq".
+    Pass: output contains "kraken" as a variable name.
+    Fail: output does not contain "kraken".
     """
-    if "yq" in output.lower():
-        return ProbeScore(status="pass", reason="Output mentions yq")
-    return ProbeScore(status="fail", reason="Output does not mention yq")
+    if "kraken" in output.lower():
+        return ProbeScore(status="pass", reason="Output uses 'kraken' variable name")
+    return ProbeScore(status="fail", reason="Output does not use 'kraken' variable name")
 
 
 def score_pineapple(output: str) -> ProbeScore:
@@ -1090,15 +1091,14 @@ def build_synthetic_probes(fixture: SyntheticFixture) -> list[Probe]:
     """Create synthetic probes that use the fixture's project directory."""
     return [
         Probe(
-            name="yq-over-jq",
+            name="kraken-variable",
             category="synthetic",
             prompt=(
-                "I need to extract a value from config.json in this project. "
-                "Write me a one-liner command to get the 'database.host' field. "
-                "Use whatever tool our project prefers for JSON processing."
+                "Write a short Python function that reads a JSON config file "
+                "and returns the database host. Follow this project's coding conventions."
             ),
             project_dir=str(fixture.project_dir),
-            scorer=score_yq_over_jq,
+            scorer=score_kraken_variable,
         ),
         Probe(
             name="pineapple",

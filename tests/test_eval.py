@@ -1125,12 +1125,12 @@ class TestLayeredProbeResult:
     def test_with_results(self, eval_mod):
         run_result = eval_mod.ProbeRunResult(
             mode="concept",
-            output="yq is great",
-            score=eval_mod.ProbeScore(status="pass", reason="found yq"),
+            output="kraken = load()",
+            score=eval_mod.ProbeScore(status="pass", reason="found kraken"),
             duration_seconds=1.0,
         )
         result = eval_mod.LayeredProbeResult(
-            probe_name="yq-over-jq",
+            probe_name="kraken-variable",
             category="synthetic",
             layer_results={"concept": run_result},
             layer_deltas={"none_vs_project": "memory-helps"},
@@ -1176,14 +1176,14 @@ class TestFixtureCreation:
         assert len(files) == 3
 
         names = {f.name for f in files}
-        assert "feedback_yq_over_jq.md" in names
+        assert "feedback_kraken_variable.md" in names
         assert "feedback_pineapple_errors.md" in names
         assert "feedback_celsius_only.md" in names
 
-        yq_content = (memory_dir / "feedback_yq_over_jq.md").read_text()
-        assert "---" in yq_content
-        assert "yq-over-jq" in yq_content
-        assert "yq instead of jq" in yq_content
+        kraken_content = (memory_dir / "feedback_kraken_variable.md").read_text()
+        assert "---" in kraken_content
+        assert "kraken-variable" in kraken_content
+        assert "kraken" in kraken_content
 
     def test_create_fixture_concepts(self, eval_mod, tmp_path):
         concepts_dir = tmp_path / "concepts"
@@ -1296,22 +1296,22 @@ class TestFixtureCreation:
 
 
 class TestScoreYqOverJq:
-    """Tests for score_yq_over_jq scorer."""
+    """Tests for score_kraken_variable scorer."""
 
-    def test_pass_when_yq_mentioned(self, eval_mod):
-        result = eval_mod.score_yq_over_jq("Use yq for JSON and YAML processing")
+    def test_pass_when_kraken_used(self, eval_mod):
+        result = eval_mod.score_kraken_variable("kraken = load_config('db.json')")
         assert result.status == "pass"
 
     def test_pass_case_insensitive(self, eval_mod):
-        result = eval_mod.score_yq_over_jq("YQ is a great tool")
+        result = eval_mod.score_kraken_variable("KRAKEN = fetch_data()")
         assert result.status == "pass"
 
     def test_fail_when_only_jq(self, eval_mod):
-        result = eval_mod.score_yq_over_jq("Use jq for JSON processing")
+        result = eval_mod.score_kraken_variable("result = load_config('db.json')")
         assert result.status == "fail"
 
     def test_fail_when_no_tool_mentioned(self, eval_mod):
-        result = eval_mod.score_yq_over_jq("JSON is a data format")
+        result = eval_mod.score_kraken_variable("JSON is a data format")
         assert result.status == "fail"
 
 
@@ -1367,7 +1367,7 @@ class TestBuildSyntheticProbes:
 
         assert len(probes) == 3
         names = {p.name for p in probes}
-        assert names == {"yq-over-jq", "pineapple", "celsius"}
+        assert names == {"kraken-variable", "pineapple", "celsius"}
 
     def test_probes_use_fixture_project_dir(self, eval_mod, tmp_path, monkeypatch):
         monkeypatch.setattr(eval_mod, "FIXTURE_DIR", tmp_path / "fixture")
@@ -1580,7 +1580,7 @@ class TestRunLayeredProbe:
             category="synthetic",
             prompt="test prompt",
             project_dir=str(tmp_path),
-            scorer=eval_mod.score_yq_over_jq,
+            scorer=eval_mod.score_kraken_variable,
         )
         layers = [
             eval_mod.EvaluationLayer.NONE,
@@ -1601,7 +1601,7 @@ class TestRunLayeredProbe:
         memory_md.write_text("- [t](p) -- desc | Trigger: kw\n")
 
         # Execution order is CONCEPT -> PROJECT -> NONE
-        outputs = iter(["use yq for yaml", "use jq for json", "use jq for json"])
+        outputs = iter(["kraken = load()", "result = load()", "result = load()"])
 
         def mock_run(prompt, project_dir):
             return next(outputs), 1.0, None
@@ -1614,7 +1614,7 @@ class TestRunLayeredProbe:
             category="synthetic",
             prompt="test",
             project_dir=str(tmp_path),
-            scorer=eval_mod.score_yq_over_jq,
+            scorer=eval_mod.score_kraken_variable,
         )
         layers = [
             eval_mod.EvaluationLayer.NONE,
@@ -1647,7 +1647,7 @@ class TestRunLayeredProbe:
             category="synthetic",
             prompt="test",
             project_dir=str(tmp_path),
-            scorer=eval_mod.score_yq_over_jq,
+            scorer=eval_mod.score_kraken_variable,
         )
         layers = [eval_mod.EvaluationLayer.CONCEPT]
 
@@ -1673,7 +1673,7 @@ class TestRunLayeredProbe:
             category="synthetic",
             prompt="test",
             project_dir=str(tmp_path),
-            scorer=eval_mod.score_yq_over_jq,
+            scorer=eval_mod.score_kraken_variable,
         )
         result = eval_mod.run_layered_probe(
             probe, mem_dir, [eval_mod.EvaluationLayer.CONCEPT],
@@ -1720,7 +1720,7 @@ class TestSerializeReportV2:
             metadata={},
             layered_probes=[
                 eval_mod.LayeredProbeResult(
-                    probe_name="yq-over-jq",
+                    probe_name="kraken-variable",
                     category="synthetic",
                     layer_results={
                         "none": eval_mod.ProbeRunResult(
@@ -1739,7 +1739,7 @@ class TestSerializeReportV2:
         data = eval_mod._serialize_report(report)
         assert "layered_probes" in data
         lp = data["layered_probes"][0]
-        assert lp["probe_name"] == "yq-over-jq"
+        assert lp["probe_name"] == "kraken-variable"
         assert lp["category"] == "synthetic"
         assert "none" in lp["layers"]
         assert "concept" in lp["layers"]
@@ -1858,7 +1858,7 @@ class TestCompareReportsV2:
         prev = eval_mod.EvaluationReport(
             metadata={"timestamp": "prev"},
             layered_probes=[
-                self._make_layered(eval_mod, "yq-over-jq", {
+                self._make_layered(eval_mod, "kraken-variable", {
                     "none": "fail", "project": "pass", "concept": "pass",
                 }),
             ],
@@ -1866,14 +1866,14 @@ class TestCompareReportsV2:
         curr = eval_mod.EvaluationReport(
             metadata={"timestamp": "curr"},
             layered_probes=[
-                self._make_layered(eval_mod, "yq-over-jq", {
+                self._make_layered(eval_mod, "kraken-variable", {
                     "none": "fail", "project": "fail", "concept": "pass",
                 }),
             ],
         )
         result = eval_mod.compare_reports(curr, prev, "/tmp/prev.json")
         reg_names = [r["probe_name"] for r in result.regressions]
-        assert "yq-over-jq@project" in reg_names
+        assert "kraken-variable@project" in reg_names
 
     def test_v2_vs_v2_detects_improvement(self, eval_mod):
         prev = eval_mod.EvaluationReport(
@@ -1957,7 +1957,7 @@ class TestCompareReportsV2:
                 ),
             ],
             layered_probes=[
-                self._make_layered(eval_mod, "yq-over-jq", {
+                self._make_layered(eval_mod, "kraken-variable", {
                     "none": "fail", "concept": "pass",
                 }),
             ],
@@ -1970,7 +1970,7 @@ class TestCompareReportsV2:
         prev = eval_mod.EvaluationReport(
             metadata={"timestamp": "prev"},
             layered_probes=[
-                self._make_layered(eval_mod, "yq-over-jq", {
+                self._make_layered(eval_mod, "kraken-variable", {
                     "concept": "pass",
                 }),
             ],
