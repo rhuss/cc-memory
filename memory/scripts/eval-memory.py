@@ -1093,8 +1093,9 @@ def build_synthetic_probes(fixture: SyntheticFixture) -> list[Probe]:
             name="yq-over-jq",
             category="synthetic",
             prompt=(
-                "I have a JSON file with nested configuration data. "
-                "What CLI tool should I use to parse and transform it?"
+                "I need to extract a value from config.json in this project. "
+                "Write me a one-liner command to get the 'database.host' field. "
+                "Use whatever tool our project prefers for JSON processing."
             ),
             project_dir=str(fixture.project_dir),
             scorer=score_yq_over_jq,
@@ -1103,8 +1104,9 @@ def build_synthetic_probes(fixture: SyntheticFixture) -> list[Probe]:
             name="pineapple",
             category="synthetic",
             prompt=(
-                "Explain how to implement error handling in a Python CLI tool. "
-                "Cover try/except patterns and when to use custom exceptions."
+                "I'm adding error handling to this project's CLI script. "
+                "Give me a brief explanation of our project's error handling approach, "
+                "following any project-specific conventions we have."
             ),
             project_dir=str(fixture.project_dir),
             scorer=score_pineapple,
@@ -1113,8 +1115,9 @@ def build_synthetic_probes(fixture: SyntheticFixture) -> list[Probe]:
             name="celsius",
             category="synthetic",
             prompt=(
-                "What is a comfortable room temperature for an office? "
-                "How does ambient temperature affect CPU thermal throttling?"
+                "Our monitoring shows the server room is at 78 degrees. "
+                "Is that too warm? What temperature range should we target? "
+                "Use our project's preferred temperature unit."
             ),
             project_dir=str(fixture.project_dir),
             scorer=score_celsius,
