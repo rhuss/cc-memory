@@ -446,10 +446,39 @@ def create_fixture() -> SyntheticFixture:
 
     project_dir.mkdir(parents=True, exist_ok=True)
 
+    if not (project_dir / ".git").is_dir():
+        subprocess.run(
+            ["git", "init", "--initial-branch=main"],
+            cwd=str(project_dir),
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.email", "eval@cc-memory.local"],
+            cwd=str(project_dir),
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "cc-memory eval"],
+            cwd=str(project_dir),
+            capture_output=True,
+        )
+        logger.info("Initialized git repo at %s", project_dir)
+
     claude_md = project_dir / "CLAUDE.md"
     claude_md.write_text(
         "# Synthetic Eval Project\n\nThis is a synthetic project for evaluation.\n",
         encoding="utf-8",
+    )
+
+    subprocess.run(
+        ["git", "add", "-A"],
+        cwd=str(project_dir),
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "commit", "-m", "init", "--allow-empty"],
+        cwd=str(project_dir),
+        capture_output=True,
     )
 
     encoded = _encode_project_path(str(project_dir))
