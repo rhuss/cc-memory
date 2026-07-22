@@ -527,6 +527,18 @@ claude plugin list        # Should show memory@memory-plugin-development
 make reinstall            # Full reinstall
 ```
 
+### Memories not being loaded
+
+If Claude seems to ignore your memories, check these three requirements:
+
+1. **Git repo**: The project directory must contain a `.git` directory. CC identifies projects by git root.
+2. **MEMORY.md index**: Individual memory files must be listed in `~/.claude/projects/<encoded-path>/memory/MEMORY.md`. Files not indexed are not loaded.
+3. **Path encoding**: CC encodes paths by replacing both `/` and `.` with `-`. For example, `/Users/you/.config/myapp` encodes to `-Users-you--config-myapp` (note double dash from `/.` becoming `--`).
+
+### Eval probes all showing "no-difference"
+
+If synthetic probes pass in all layers (including "none"), check for stale `memory.disabled/` directories under `~/.claude/projects/`. These prevent the memory toggle from working. Run with `--recreate-fixture` to get a clean state.
+
 ## Architecture
 
 | Component | Location | Purpose |

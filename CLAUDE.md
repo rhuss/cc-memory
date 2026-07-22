@@ -25,6 +25,18 @@ When creating a new memory, always include `last-validated: YYYY-MM-DD` (today's
 
 When updating an existing memory, set `last-validated` to the current date to prevent staleness detection from flagging it.
 
+## CC Memory Internals
+
+How Claude Code loads and resolves project memory (discovered through eval testing):
+
+**Project identity**: CC identifies a project by its git root. A directory without `.git` has no project identity, and CC will not load memory for it. This applies to both interactive sessions and `claude --print`.
+
+**Path encoding**: CC encodes project paths by replacing both `/` and `.` with `-`. For example, `/Users/rhuss/.claude/eval/` encodes to `-Users-rhuss--claude-eval-`. The double dash comes from `/` becoming `-` followed by `.` also becoming `-`.
+
+**Memory loading**: CC loads memory files that are indexed in `MEMORY.md` at `~/.claude/projects/<encoded-path>/memory/MEMORY.md`. Files in the `memory/` directory that are not listed in MEMORY.md are not loaded. Each entry follows the format: `- [name](filename.md) -- description`.
+
+**Memory influence on behavior**: Memory files are loaded as context, not hard directives. Conventions that contradict strong training priors (e.g., "use yq instead of jq for JSON") may be ignored. Conventions with no competing prior (e.g., unusual variable naming) are reliably followed. Prompts that reference "project conventions" or "project preferences" trigger memory consultation more reliably than generic factual questions.
+
 ## Knowledge Surfacing
 
 Each project's MEMORY.md may contain a `## Knowledge` section with one-line entries pointing to concepts and insights relevant to that project. These entries are written automatically by the SessionEnd sync hook and by `/memory:distill`.
