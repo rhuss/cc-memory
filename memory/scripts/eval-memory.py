@@ -403,10 +403,34 @@ def create_fixture_concepts(concepts_dir: Path) -> None:
 
 
 def create_fixture_knowledge_section(memory_dir: Path, concepts_dir: Path) -> None:
-    """Write a MEMORY.md with Knowledge entries including trigger suffixes."""
+    """Write a MEMORY.md indexing memory files and Knowledge entries with trigger suffixes."""
     memory_md = memory_dir / "MEMORY.md"
 
-    lines = ["## Knowledge\n"]
+    lines: list[str] = []
+
+    for mem_file in sorted(memory_dir.glob("*.md")):
+        if mem_file.name == "MEMORY.md":
+            continue
+        try:
+            text = mem_file.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if not text.startswith("---"):
+            continue
+        parts = text.split("---", 2)
+        if len(parts) < 3:
+            continue
+        try:
+            fm = yaml.safe_load(parts[1])
+        except yaml.YAMLError:
+            continue
+        if not isinstance(fm, dict):
+            continue
+        m_name = fm.get("name", mem_file.stem)
+        m_desc = fm.get("description", "")
+        lines.append(f"- [{m_name}]({mem_file.name}) — {m_desc}\n")
+
+    lines.append("\n## Knowledge\n")
 
     for concept_file in sorted(concepts_dir.glob("*.md")):
         try:
