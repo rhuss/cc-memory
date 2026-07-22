@@ -268,10 +268,13 @@ def toggle_memory(memory_dir: Path, disable: bool) -> None:
     disabled_dir = memory_dir.parent / "memory.disabled"
 
     if disable:
-        if memory_dir.is_dir() and not disabled_dir.exists():
+        if disabled_dir.is_dir():
+            shutil.rmtree(disabled_dir)
+            logger.warning("Removed stale memory.disabled before toggle: %s", disabled_dir)
+        if memory_dir.is_dir():
             os.rename(memory_dir, disabled_dir)
             logger.info("Disabled memory: %s -> %s", memory_dir, disabled_dir)
-        elif not memory_dir.is_dir():
+        else:
             logger.warning("Memory dir does not exist, nothing to disable: %s", memory_dir)
     else:
         if disabled_dir.is_dir() and not memory_dir.exists():
