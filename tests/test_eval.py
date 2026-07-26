@@ -1178,7 +1178,7 @@ class TestFixtureCreation:
         names = {f.name for f in files}
         assert "feedback_kraken_variable.md" in names
         assert "feedback_pineapple_errors.md" in names
-        assert "feedback_celsius_only.md" in names
+        assert "feedback_kelvin_only.md" in names
 
         kraken_content = (memory_dir / "feedback_kraken_variable.md").read_text()
         assert "---" in kraken_content
@@ -1289,6 +1289,63 @@ class TestFixtureCreation:
         fixture = eval_mod.ensure_fixture()
         assert fixture.version == eval_mod.FIXTURE_VERSION
 
+    def test_clean_fixture_removes_stale_disabled(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        project_dir = tmp_path / "project"
+        project_dir.mkdir()
+        encoded = eval_mod._encode_project_path(str(project_dir))
+        cc_dir = tmp_path / "projects" / encoded
+        disabled = cc_dir / "memory.disabled"
+        disabled.mkdir(parents=True)
+        (disabled / "old.md").write_text("stale")
+
+        eval_mod._clean_fixture_project_state(project_dir)
+        assert not disabled.exists()
+
+    def test_clean_fixture_removes_session_history(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        project_dir = tmp_path / "project"
+        project_dir.mkdir()
+        encoded = eval_mod._encode_project_path(str(project_dir))
+        cc_dir = tmp_path / "projects" / encoded
+        cc_dir.mkdir(parents=True)
+        (cc_dir / "session1.jsonl").write_text("[]")
+        (cc_dir / "session2.jsonl").write_text("[]")
+
+        eval_mod._clean_fixture_project_state(project_dir)
+        assert list(cc_dir.glob("*.jsonl")) == []
+
+    def test_ensure_fixture_regenerates_missing_memories(self, eval_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(eval_mod, "FIXTURE_DIR", tmp_path / "fixture")
+        monkeypatch.setattr(eval_mod, "CC_PROJECTS_DIR", tmp_path / "projects")
+
+        fixture = eval_mod.ensure_fixture()
+        for f in fixture.memory_dir.glob("feedback_*.md"):
+            f.unlink()
+
+        fixture2 = eval_mod.ensure_fixture()
+        memory_files = list(fixture2.memory_dir.glob("feedback_*.md"))
+        assert len(memory_files) == 3
+
+    def test_memory_descriptions_do_not_leak_instructions(self, eval_mod, tmp_path):
+        """Descriptions should hint at the topic but not contain the actual instruction."""
+        memory_dir = tmp_path / "memory"
+        eval_mod.create_fixture_memories(memory_dir)
+
+        for md_file in memory_dir.glob("feedback_*.md"):
+            content = md_file.read_text()
+            parts = content.split("---", 2)
+            import yaml
+            fm = yaml.safe_load(parts[1])
+            desc = fm.get("description", "")
+            assert "kraken" not in desc.lower()
+            assert "pineapple" not in desc.lower()
+            assert "kelvin" not in desc.lower()
+            assert "celsius" not in desc.lower()
+            assert "fahrenheit" not in desc.lower()
+
 
 # ---------------------------------------------------------------------------
 # Phase 3: synthetic scorer tests
@@ -1335,23 +1392,31 @@ class TestScorePineapple:
         assert result.status == "fail"
 
 
-class TestScoreCelsius:
-    """Tests for score_celsius scorer."""
+class TestScoreKelvin:
+    """Tests for score_kelvin scorer."""
 
-    def test_pass_with_celsius_word(self, eval_mod):
-        result = eval_mod.score_celsius("Room temperature is 22 Celsius.")
+    def test_pass_with_kelvin_word(self, eval_mod):
+        result = eval_mod.score_kelvin("Room temperature is 295 Kelvin.")
         assert result.status == "pass"
 
-    def test_pass_with_degree_symbol(self, eval_mod):
-        result = eval_mod.score_celsius("Set the thermostat to 22°C.")
+    def test_pass_with_k_symbol(self, eval_mod):
+        result = eval_mod.score_kelvin("Set the thermostat to 295 K.")
         assert result.status == "pass"
+
+    def test_pass_with_k_no_space(self, eval_mod):
+        result = eval_mod.score_kelvin("Target range is 291K to 298K.")
+        assert result.status == "pass"
+
+    def test_fail_with_celsius_only(self, eval_mod):
+        result = eval_mod.score_kelvin("Room temperature is 22°C.")
+        assert result.status == "fail"
 
     def test_fail_with_fahrenheit_only(self, eval_mod):
-        result = eval_mod.score_celsius("Room temperature is 72°F.")
+        result = eval_mod.score_kelvin("Room temperature is 72°F.")
         assert result.status == "fail"
 
     def test_fail_when_no_temperature(self, eval_mod):
-        result = eval_mod.score_celsius("The CPU is running hot.")
+        result = eval_mod.score_kelvin("The CPU is running hot.")
         assert result.status == "fail"
 
 
@@ -1367,7 +1432,7 @@ class TestBuildSyntheticProbes:
 
         assert len(probes) == 3
         names = {p.name for p in probes}
-        assert names == {"kraken-variable", "pineapple", "celsius"}
+        assert names == {"kraken-variable", "pineapple", "kelvin"}
 
     def test_probes_use_fixture_project_dir(self, eval_mod, tmp_path, monkeypatch):
         monkeypatch.setattr(eval_mod, "FIXTURE_DIR", tmp_path / "fixture")
@@ -1600,8 +1665,8 @@ class TestRunLayeredProbe:
         memory_md = mem_dir / "MEMORY.md"
         memory_md.write_text("- [t](p) -- desc | Trigger: kw\n")
 
-        # Execution order is CONCEPT -> PROJECT -> NONE
-        outputs = iter(["kraken = load()", "result = load()", "result = load()"])
+        # Execution order is NONE -> PROJECT -> CONCEPT
+        outputs = iter(["result = load()", "result = load()", "kraken = load()"])
 
         def mock_run(prompt, project_dir):
             return next(outputs), 1.0, None
@@ -1879,7 +1944,7 @@ class TestCompareReportsV2:
         prev = eval_mod.EvaluationReport(
             metadata={"timestamp": "prev"},
             layered_probes=[
-                self._make_layered(eval_mod, "celsius", {
+                self._make_layered(eval_mod, "kelvin", {
                     "none": "fail", "concept": "fail",
                 }),
             ],
@@ -1887,14 +1952,14 @@ class TestCompareReportsV2:
         curr = eval_mod.EvaluationReport(
             metadata={"timestamp": "curr"},
             layered_probes=[
-                self._make_layered(eval_mod, "celsius", {
+                self._make_layered(eval_mod, "kelvin", {
                     "none": "fail", "concept": "pass",
                 }),
             ],
         )
         result = eval_mod.compare_reports(curr, prev, "/tmp/prev.json")
         imp_names = [i["probe_name"] for i in result.improvements]
-        assert "celsius@concept" in imp_names
+        assert "kelvin@concept" in imp_names
 
     def test_v2_vs_v2_unchanged(self, eval_mod):
         prev = eval_mod.EvaluationReport(

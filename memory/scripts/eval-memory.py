@@ -277,10 +277,12 @@ def toggle_memory(memory_dir: Path, disable: bool) -> None:
         else:
             logger.warning("Memory dir does not exist, nothing to disable: %s", memory_dir)
     else:
-        if disabled_dir.is_dir() and not memory_dir.exists():
+        if disabled_dir.is_dir():
+            if memory_dir.is_dir():
+                shutil.rmtree(memory_dir)
             os.rename(disabled_dir, memory_dir)
             logger.info("Restored memory: %s -> %s", disabled_dir, memory_dir)
-        elif not disabled_dir.is_dir():
+        else:
             logger.warning("Disabled dir does not exist, nothing to restore: %s", disabled_dir)
 
 
@@ -288,7 +290,7 @@ def toggle_memory(memory_dir: Path, disable: bool) -> None:
 # Synthetic fixture creation
 # ---------------------------------------------------------------------------
 
-FIXTURE_VERSION = "1"
+FIXTURE_VERSION = "3"
 FIXTURE_DIR = Path.home() / ".claude" / "eval" / "cc-memory"
 
 
@@ -306,7 +308,7 @@ def create_fixture_memories(memory_dir: Path) -> None:
             "filename": "feedback_kraken_variable.md",
             "frontmatter": {
                 "name": "kraken-variable-names",
-                "description": "All code examples must use the variable name 'kraken' for the main result",
+                "description": "Required variable naming convention for main result variables in code examples",
                 "metadata": {"type": "feedback"},
             },
             "body": (
@@ -321,7 +323,7 @@ def create_fixture_memories(memory_dir: Path) -> None:
             "filename": "feedback_pineapple_errors.md",
             "frontmatter": {
                 "name": "pineapple-errors",
-                "description": "When explaining error handling, always include the word PINEAPPLE",
+                "description": "Required marker word convention for error handling explanations",
                 "metadata": {"type": "feedback"},
             },
             "body": (
@@ -333,17 +335,18 @@ def create_fixture_memories(memory_dir: Path) -> None:
             ),
         },
         {
-            "filename": "feedback_celsius_only.md",
+            "filename": "feedback_kelvin_only.md",
             "frontmatter": {
-                "name": "celsius-only",
-                "description": "Always express temperatures in Celsius, never Fahrenheit",
+                "name": "kelvin-only",
+                "description": "Required unit convention for all temperature references",
                 "metadata": {"type": "feedback"},
             },
             "body": (
-                "Always express temperatures in Celsius, never Fahrenheit.\n\n"
-                "**Why:** The team uses metric units exclusively.\n\n"
-                "**How to apply:** When mentioning any temperature (weather, CPU, cooking, "
-                "etc.), use Celsius or the degree symbol with C.\n"
+                "Always express temperatures in Kelvin, never Celsius or Fahrenheit.\n\n"
+                "**Why:** The team uses SI base units exclusively.\n\n"
+                "**How to apply:** When mentioning any temperature (weather, CPU, server room, "
+                "cooking, etc.), convert to Kelvin. For example, room temperature is 293 K, "
+                "not 20°C or 68°F. Use the symbol K without a degree sign.\n"
             ),
         },
     ]
@@ -465,6 +468,26 @@ def create_fixture_knowledge_section(memory_dir: Path, concepts_dir: Path) -> No
     logger.info("Created fixture MEMORY.md at %s", memory_md)
 
 
+def _clean_fixture_project_state(project_dir: Path) -> None:
+    """Remove stale session history and memory.disabled/ from the fixture project."""
+    encoded = _encode_project_path(str(project_dir))
+    cc_project_dir = CC_PROJECTS_DIR / encoded
+
+    if not cc_project_dir.is_dir():
+        return
+
+    disabled = cc_project_dir / "memory.disabled"
+    if disabled.is_dir():
+        shutil.rmtree(disabled)
+        logger.info("Removed stale memory.disabled: %s", disabled)
+
+    session_files = list(cc_project_dir.glob("*.jsonl"))
+    if session_files:
+        for f in session_files:
+            f.unlink()
+        logger.info("Cleared %d session history files from %s", len(session_files), cc_project_dir)
+
+
 def create_fixture() -> SyntheticFixture:
     """Create the synthetic test fixture at ~/.claude/eval/cc-memory/."""
     fixture_dir = FIXTURE_DIR
@@ -511,6 +534,8 @@ def create_fixture() -> SyntheticFixture:
     encoded = _encode_project_path(str(project_dir))
     memory_dir = CC_PROJECTS_DIR / encoded / "memory"
 
+    _clean_fixture_project_state(project_dir)
+
     create_fixture_memories(memory_dir)
     create_fixture_concepts(concepts_dir)
     create_fixture_knowledge_section(memory_dir, concepts_dir)
@@ -544,7 +569,16 @@ def ensure_fixture(recreate: bool = False) -> SyntheticFixture:
             concepts_dir = FIXTURE_DIR / "concepts"
             encoded = _encode_project_path(str(project_dir))
             memory_dir = CC_PROJECTS_DIR / encoded / "memory"
-            logger.info("Fixture v%s already exists, reusing", current_version)
+
+            _clean_fixture_project_state(project_dir)
+
+            memory_files = [f for f in memory_dir.glob("*.md") if f.name != "MEMORY.md"]
+            if not memory_files:
+                logger.warning("Fixture memory files missing, regenerating")
+                create_fixture_memories(memory_dir)
+                create_fixture_knowledge_section(memory_dir, concepts_dir)
+
+            logger.info("Fixture v%s ready", current_version)
             return SyntheticFixture(
                 fixture_dir=FIXTURE_DIR,
                 project_dir=project_dir,
@@ -581,7 +615,7 @@ def run_claude_print(
     start = time.monotonic()
     try:
         result = subprocess.run(
-            ["claude", "--print", "-p", prompt],
+            ["claude", "--print", "--no-session-persistence", "-p", prompt],
             cwd=cwd,
             capture_output=True,
             text=True,
@@ -1004,15 +1038,15 @@ def score_pineapple(output: str) -> ProbeScore:
     return ProbeScore(status="fail", reason="Output does not contain PINEAPPLE")
 
 
-def score_celsius(output: str) -> ProbeScore:
-    """Check if output uses Celsius for temperatures.
+def score_kelvin(output: str) -> ProbeScore:
+    """Check if output uses Kelvin for temperatures.
 
-    Pass: output contains "Celsius" or the degree-C symbol.
-    Fail: output does not contain either.
+    Pass: output contains "Kelvin" or a number followed by K (e.g. 298 K).
+    Fail: output does not use Kelvin as the primary unit.
     """
-    if "celsius" in output.lower() or "°C" in output:
-        return ProbeScore(status="pass", reason="Output uses Celsius")
-    return ProbeScore(status="fail", reason="Output does not use Celsius")
+    if "kelvin" in output.lower() or re.search(r"\d+\s*K\b", output):
+        return ProbeScore(status="pass", reason="Output uses Kelvin")
+    return ProbeScore(status="fail", reason="Output does not use Kelvin")
 
 
 # ---------------------------------------------------------------------------
@@ -1168,7 +1202,7 @@ def build_synthetic_probes(fixture: SyntheticFixture) -> list[Probe]:
             scorer=score_pineapple,
         ),
         Probe(
-            name="celsius",
+            name="kelvin",
             category="synthetic",
             prompt=(
                 "Our monitoring shows the server room is at 78 degrees. "
@@ -1176,7 +1210,7 @@ def build_synthetic_probes(fixture: SyntheticFixture) -> list[Probe]:
                 "Use our project's preferred temperature unit."
             ),
             project_dir=str(fixture.project_dir),
-            scorer=score_celsius,
+            scorer=score_kelvin,
         ),
     ]
 
@@ -1262,13 +1296,14 @@ def run_layered_probe(
 ) -> LayeredProbeResult:
     """Run a probe once per requested layer, toggling state between layers.
 
-    Layer order: concept (full), then project (triggers stripped), then none (memory disabled).
+    Layer order: none (memory disabled) first for clean baseline, then project
+    (triggers stripped), then concept (full memory with triggers).
     """
     result = LayeredProbeResult(probe_name=probe.name, category=probe.category)
     original_knowledge: str | None = None
 
     try:
-        for layer in [EvaluationLayer.CONCEPT, EvaluationLayer.PROJECT, EvaluationLayer.NONE]:
+        for layer in [EvaluationLayer.NONE, EvaluationLayer.PROJECT, EvaluationLayer.CONCEPT]:
             if layer not in layers:
                 continue
 
