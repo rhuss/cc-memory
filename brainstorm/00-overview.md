@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-07-20
+Last updated: 2026-08-04
 
 ## Sessions
 
@@ -10,6 +10,7 @@ Last updated: 2026-07-20
 | 19 | 2026-07-02 | global-selective-memory | active | - | - |
 | 20 | 2026-07-02 | memory-evaluation | active | 008 | - |
 | 21 | 2026-07-10 | sync-script-python-rewrite | spec-created | 007 | - |
+| 22 | 2026-08-04 | handoff-memory-integration | active | - | - |
 
 ## Archived Sessions (attic/)
 
@@ -31,6 +32,8 @@ Last updated: 2026-07-20
 - Should the eval fixture include real concept files or synthetic ones? (from #20 revisit 2026-07-20)
 - How to score "concept was loaded" vs. "concept influenced the output"? (from #20 revisit 2026-07-20)
 - Does the CLAUDE.md instruction for concept loading need to be project-specific or global? (from #20 revisit 2026-07-20)
+- Should sync mine consumed handoff docs for durable facts? Wait until handoff skill is validated first? (from #22)
+- How to distinguish durable facts from ephemeral session context in handoff documents? (from #22)
 
 ## Closed Threads (2026-07-20)
 
