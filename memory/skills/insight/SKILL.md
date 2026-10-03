@@ -14,75 +14,83 @@ allowed-tools:
 
 # File Insight
 
-Capture the most recent cross-project analysis or synthesis from this session as a persistent note in the Obsidian vault.
+Distill a **transferable principle** from cross-project analysis and persist it
+as a note in the Obsidian vault. An insight is not a session summary. It is an
+abstraction that would be useful in a context the author hasn't encountered yet.
 
-## When to Use
+## Gate Check (before writing anything)
 
-Invoke `/memory:insight` when you have produced substantial analysis that connects ideas, compares approaches, or synthesizes knowledge from multiple projects or domains. This saves the analysis before it vanishes with the session.
+Apply these three tests to the candidate insight. If it fails any, do NOT file
+it. Tell the user why and suggest an alternative (project memory, commit
+message, or just letting the session end).
+
+1. **Transfer test**: State the principle in one sentence without naming any
+   project, PR, tool, or person. If you can't, it's project documentation.
+   - FAIL: "OpenShell uses imperative actions, not declarative state"
+   - PASS: "Imperative action-based APIs resist declarative auth models;
+     bridge layers are needed at integration boundaries"
+
+2. **Novelty test**: Would a senior engineer in the relevant domain find this
+   surprising or non-obvious? "Use mocks for faster iteration" fails.
+   "Decouple idea capture from idea exploration in review pipelines" passes.
+
+3. **Recurrence test**: Has this pattern appeared (or could it plausibly
+   appear) in 2+ unrelated contexts? A finding that only applies to one
+   specific system is a project memory, not an insight.
+
+If borderline, err toward NOT filing. A small corpus of strong insights is
+more useful than a large corpus with noise.
 
 ## Execution Steps
 
-1. **Identify the most recent substantial output** in this session. Look for the last response that contains analysis, comparison, synthesis, or structured findings. If no substantial output exists, inform the user: "No substantial analysis found in this session to file as an insight."
+1. **Identify the candidate** from the current session. Look for analysis that
+   connects ideas across projects or domains. If nothing qualifies, say so.
 
-2. **Generate the insight note** with the following structure:
+2. **Run the gate check** (above). If the candidate fails, inform the user
+   with the specific test it failed and suggest the right home for the content.
 
-   **Frontmatter** (YAML between `---` markers):
+3. **Distill the principle**. Write the insight at the level of abstraction
+   where it transfers. Strip project-specific details down to examples that
+   illustrate the principle, not define it.
+
+4. **Generate the insight note**:
+
+   **Frontmatter**:
    ```yaml
    ---
    name: {kebab-case-slug}
-   description: {one-line summary of the insight}
+   description: {the transferable principle in one sentence}
    type: insight
    source-projects:
      - {project-name-1}
      - {project-name-2}
    created-date: {YYYY-MM-DD}
-   tags:
-     - claude-memory
-     - insight
+   tags: [claude-memory, insight]
    ---
    ```
 
    **Body** (three mandatory sections):
-   ```markdown
-   ## Key Findings
 
-   - Finding 1
-   - Finding 2
-   - Finding 3
-   (3-5 bullet points summarizing the core insight)
+   `## Key Findings` (3-5 bullets). Each finding should be a *principle*, not
+   a *fact about a project*. Lead with the generalization, then use the
+   specific project as a supporting example.
 
-   ## Source Projects
+   `## Source Projects`. One line per project: how it contributed *evidence*
+   for the principle (not a summary of what happened in that project).
 
-   - **{project-a}**: How this project contributed to the analysis
-   - **{project-b}**: How this project contributed to the analysis
+   `## Trigger`. The prompt or question that surfaced this.
 
-   ## Trigger
+5. **Write the file** to `~/Obsidian/ro14nd/Claude-Memory/insights/insight-{name}.md`.
+   Create the directory if needed. Append numeric suffix on collision.
 
-   The original prompt or question that produced this analysis.
-   ```
-
-3. **Determine the filename**: `insight-{name}.md` where `{name}` is the frontmatter `name` field (already kebab-case).
-
-4. **Create the insights directory** if it does not exist:
-   ```bash
-   mkdir -p ~/Obsidian/ro14nd/Claude-Memory/insights
-   ```
-
-5. **Check for filename collision** and write the note:
-   ```bash
-   target=~/Obsidian/ro14nd/Claude-Memory/insights/insight-{name}.md
-   if [[ -f "$target" ]]; then
-     n=2; while [[ -f "${target%.md}-${n}.md" ]]; do ((n++)); done
-     target="${target%.md}-${n}.md"
-   fi
-   ```
-   Write the note to the resolved `$target` path.
-
-6. **Confirm to the user** what was filed and where. Include the file path and a brief summary of the insight.
+6. **Confirm** the file path and the one-sentence principle to the user.
 
 ## Rules
 
-- The `source-projects` field should list the CC project directory names that contributed knowledge to the analysis. If the analysis draws on general knowledge rather than project-specific memories, use the current project name.
-- The `name` slug should be descriptive and unique. Use lowercase with hyphens.
-- Do not overwrite an existing insight file. If a file with the same name exists, append a numeric suffix.
-- This skill works from any project directory. The output always goes to `~/Obsidian/ro14nd/Claude-Memory/insights/`.
+- The `description` field must pass the transfer test: no project names, no
+  PR numbers, no tool-specific jargon.
+- Insights should be concise. If the body exceeds 40 lines, you're including
+  too much project detail.
+- This skill works from any project directory. Output always goes to
+  `~/Obsidian/ro14nd/Claude-Memory/insights/`.
+- Do not overwrite existing insight files.
