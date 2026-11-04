@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "memory",
-      "version": "0.1.0",
+      "version": "0.3.0",
       "description": "Memory knowledge layer for Claude Code: sync, lint, insights, and lifecycle management",
       "author": {
         "name": "Roland Huss",
