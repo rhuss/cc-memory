@@ -166,21 +166,24 @@ def extract_project_name(dir_name: str) -> str:
 # ---------------------------------------------------------------------------
 
 def find_changed_files(cc_memory_dir: Path, last_sync_file: Path) -> list[Path]:
-    if not cc_memory_dir.is_dir():
-        return []
-
     last_sync_ts = last_sync_file.stat().st_mtime if last_sync_file.exists() else 0
 
     results: list[Path] = []
-    for mem_dir in cc_memory_dir.glob("*/memory"):
-        if not mem_dir.is_dir():
-            continue
-        for md in mem_dir.glob("*.md"):
-            if md.name == "MEMORY.md":
-                continue
+    for mem_dir in _iter_memory_dirs(cc_memory_dir):
+        for md in _iter_memory_files(mem_dir):
             if last_sync_ts == 0 or md.stat().st_mtime > last_sync_ts:
                 results.append(md)
     return results
+
+
+def split_memory_path(md: Path, cc_memory_dir: Path) -> tuple[str, Path]:
+    """Return (project dir name, subfolder below memory/) for a memory file.
+
+    ``<cc>/<proj>/memory/x.md`` gives ``(<proj>, Path("."))`` and
+    ``<cc>/<proj>/memory/topic/x.md`` gives ``(<proj>, Path("topic"))``.
+    """
+    rel = md.relative_to(cc_memory_dir)
+    return rel.parts[0], Path(*rel.parts[2:-1])
 
 
 # ---------------------------------------------------------------------------
@@ -301,7 +304,13 @@ def inject_wikilinks(body: str, vault_titles: list[str]) -> str:
 # T013: Sync a single file
 # ---------------------------------------------------------------------------
 
-def sync_file(source_path: Path, output_base: Path, project_name: str, vault_titles: list[str]) -> bool:
+def sync_file(
+    source_path: Path,
+    output_base: Path,
+    project_name: str,
+    vault_titles: list[str],
+    subdir: Path | None = None,
+) -> bool:
     result = parse_memory_file(source_path)
     if result is None:
         logger.warning("Skipping %s: could not parse", source_path)
@@ -320,6 +329,11 @@ def sync_file(source_path: Path, output_base: Path, project_name: str, vault_tit
     processed_body = inject_wikilinks(body, vault_titles)
 
     output_dir = output_base / project_name
+    # Mirror topic subfolders (memory/<topic>/x.md -> <project>/<topic>/x.md)
+    for part in (subdir.parts if subdir else ()):
+        clean = sanitize_filename(part)
+        if clean and clean not in (".", ".."):
+            output_dir = output_dir / clean
     output_dir.mkdir(parents=True, exist_ok=True)
     output_name = sanitize_filename(source_path.name)
     output_file = output_dir / output_name
@@ -407,9 +421,9 @@ def main() -> int:
                 vault_titles = _collect_vault_titles(OBSIDIAN_VAULT, WIKILINK_DIRS)
                 synced = 0
                 for f in changed:
-                    proj_dir = f.parent.parent.name
+                    proj_dir, subdir = split_memory_path(f, CC_MEMORY_DIR)
                     proj_name = extract_project_name(proj_dir)
-                    if sync_file(f, OUTPUT_DIR, proj_name, vault_titles):
+                    if sync_file(f, OUTPUT_DIR, proj_name, vault_titles, subdir=subdir):
                         synced += 1
                 logger.info("Synced %d files", synced)
                 if synced > 0:
@@ -469,10 +483,19 @@ def _iter_memory_dirs(cc_memory_dir: Path):
             yield mem_dir
 
 
+def _is_hidden_below(path: Path, root: Path) -> bool:
+    return any(part.startswith(".") for part in path.relative_to(root).parent.parts)
+
+
 def _iter_memory_files(mem_dir: Path):
-    for md in mem_dir.glob("*.md"):
-        if md.name != "MEMORY.md":
-            yield md
+    """Yield memory files in mem_dir, including topic subfolders.
+
+    Skips MEMORY.md index files at any level and files in hidden folders.
+    """
+    for md in sorted(mem_dir.rglob("*.md")):
+        if md.name == "MEMORY.md" or _is_hidden_below(md, mem_dir):
+            continue
+        yield md
 
 
 def detect_active_projects(cc_memory_dir: Path, last_sync_file: Path) -> list[Path]:
@@ -692,7 +715,12 @@ def generate_moc(output_dir: Path) -> None:
             lines.append("")
 
             proj_dir = output_dir / project
-            for note_file in sorted(proj_dir.glob("*.md")):
+            # Top-level notes first, then notes in topic subfolders
+            notes = sorted(
+                (n for n in proj_dir.rglob("*.md") if not _is_hidden_below(n, proj_dir)),
+                key=lambda n: (n.parent != proj_dir, n.relative_to(proj_dir).as_posix()),
+            )
+            for note_file in notes:
                 result = parse_memory_file(note_file)
                 if result is None:
                     lines.append(f"- [[{note_file.stem}]]")

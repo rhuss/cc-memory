@@ -365,6 +365,74 @@ class TestSyncFile:
         assert not sync_mod.sync_file(bad, out_dir, "proj", [])
 
 
+class TestSubdirectoryMemories:
+    """Memories grouped in subfolders (memory/<topic>/x.md) are first-class memories."""
+
+    def test_find_changed_files_includes_subdirs(self, sync_mod: ModuleType, mem_tree) -> None:
+        mem = mem_tree.cc_memory_dir / "-Users-test-proj" / "memory"
+        _make_memory_file(mem, "top.md")
+        _make_memory_file(mem / "3d-druck", "nested.md")
+        _make_memory_file(mem / "3d-druck" / "deeper", "deepest.md")
+        found = sync_mod.find_changed_files(mem_tree.cc_memory_dir, mem_tree.last_sync)
+        assert {f.name for f in found} == {"top.md", "nested.md", "deepest.md"}
+
+    def test_find_changed_files_skips_hidden_dirs_and_indexes(self, sync_mod: ModuleType, mem_tree) -> None:
+        mem = mem_tree.cc_memory_dir / "-Users-test-proj" / "memory"
+        _make_memory_file(mem / "topic", "keep.md")
+        _make_memory_file(mem / "topic", "MEMORY.md")
+        _make_memory_file(mem / ".trash", "gone.md")
+        found = sync_mod.find_changed_files(mem_tree.cc_memory_dir, mem_tree.last_sync)
+        assert {f.name for f in found} == {"keep.md"}
+
+    def test_split_memory_path(self, sync_mod: ModuleType, mem_tree) -> None:
+        mem = mem_tree.cc_memory_dir / "-Users-test-proj" / "memory"
+        top = _make_memory_file(mem, "top.md")
+        nested = _make_memory_file(mem / "3d-druck", "nested.md")
+        assert sync_mod.split_memory_path(top, mem_tree.cc_memory_dir) == ("-Users-test-proj", Path("."))
+        assert sync_mod.split_memory_path(nested, mem_tree.cc_memory_dir) == ("-Users-test-proj", Path("3d-druck"))
+
+    def test_sync_file_preserves_subdir(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        src = _make_memory_file(tmp_path / "src" / "3d-druck", "pla.md")
+        out_dir = tmp_path / "output"
+        out_dir.mkdir()
+        assert sync_mod.sync_file(src, out_dir, "priv", [], subdir=Path("3d-druck"))
+        assert (out_dir / "priv" / "3d-druck" / "pla.md").exists()
+
+    def test_generate_moc_lists_nested_notes(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        out = tmp_path / "output"
+        _make_memory_file(out / "priv", "top.md", frontmatter={"name": "top", "description": "Top level"})
+        _make_memory_file(out / "priv" / "3d-druck", "pla.md", frontmatter={
+            "name": "pla", "description": "PLA settings",
+        })
+        sync_mod.generate_moc(out)
+        text = (out / "MOC-Claude-Memory.md").read_text()
+        section = text.split("## priv", 1)[1].split("\n## ", 1)[0]
+        assert "[[top]]" in section
+        assert "[[pla]] - PLA settings" in section
+
+    def test_main_syncs_subdir_memories(self, sync_mod: ModuleType, mem_tree, monkeypatch, tmp_path: Path) -> None:
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setattr(sync_mod, "LOG_DIR", tmp_path / "logs")
+        monkeypatch.setattr(sync_mod, "CC_MEMORY_DIR", mem_tree.cc_memory_dir)
+        monkeypatch.setattr(sync_mod, "OBSIDIAN_VAULT", mem_tree.obsidian_vault)
+        monkeypatch.setattr(sync_mod, "OUTPUT_DIR", mem_tree.output_dir)
+        monkeypatch.setattr(sync_mod, "LAST_SYNC_FILE", mem_tree.last_sync)
+        monkeypatch.setattr(sync_mod, "LOCK_DIR_PATH", mem_tree.lock_dir)
+        mem = mem_tree.cc_memory_dir / "-Users-test-Work-priv" / "memory"
+        _make_memory_file(mem, "top.md")
+        _make_memory_file(mem / "3d-druck", "pla.md", frontmatter={"name": "pla", "description": "PLA"})
+
+        assert sync_mod.main() == 0
+
+        proj_out = mem_tree.output_dir / sync_mod.extract_project_name("-Users-test-Work-priv")
+        assert (proj_out / "top.md").exists()
+        assert (proj_out / "3d-druck" / "pla.md").exists()
+        assert not (mem_tree.output_dir / "memory").exists()
+        assert "[[pla]]" in (mem_tree.output_dir / "MOC-Claude-Memory.md").read_text()
+
+
 class TestPhaseIsolation:
     def test_main_skips_in_safe_mode(self, sync_mod: ModuleType, monkeypatch) -> None:
         monkeypatch.setenv("CLAUDE_CODE_SAFE_MODE", "1")
