@@ -171,7 +171,7 @@ cc-memory plugs into Claude Code at three points: a SessionEnd hook, plugin-prov
 **The SessionEnd hook** is the workhorse. When any Claude Code session ends, Claude Code fires the `SessionEnd` hook defined in `~/.claude/settings.json`. The install script registers `sync-memory-to-obsidian.py` as a SessionEnd hook command (invoked via `uv run`). This script runs outside of Claude, as a standalone Python process, every time a session closes. It does not need Claude to execute. The hook:
 
 1. Scans all project memory directories (`~/.claude/projects/*/memory/`) for files modified since the last sync
-2. Copies changed memories to the memory vault, transforming CC frontmatter and injecting wikilinks where memory content matches existing vault notes
+2. Copies changed memories to the memory vault, transforming CC frontmatter and injecting wikilinks where memory content matches existing vault notes. Each project gets a vault folder and tag named after its git repository folder (a worktree counts as its main repository, a folder outside any repository uses its own name); if the project directory no longer exists, the name is guessed from the encoded path
 3. Tracks activation: updates `referenced-count` and `last-referenced` on memories that were in working context during the session
 4. Tags context: detects the session's activity type from skill invocations and adds it to the `contexts` field on referenced memories
 5. Runs staleness detection: flags memories that are old and unused as `questioned`

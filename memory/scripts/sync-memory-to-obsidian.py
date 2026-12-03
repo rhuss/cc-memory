@@ -140,7 +140,76 @@ COMMON_SEGMENTS = frozenset({
 })
 
 
-def extract_project_name(dir_name: str) -> str:
+def _encode_segment(name: str) -> str:
+    """Encode one path segment the way Claude Code encodes project paths."""
+    return re.sub(r"[^A-Za-z0-9-]", "-", name)
+
+
+def resolve_project_dir(dir_name: str, root: Path = Path("/")) -> Path | None:
+    """Find the existing directory whose encoded path equals ``dir_name``.
+
+    The encoding maps ``/``, ``.`` and other characters to ``-``, so it cannot
+    be reversed from the key alone; walk the filesystem below ``root`` and
+    backtrack when a branch stops matching. Returns None if nothing matches.
+    """
+    def walk(current: Path, encoded: str) -> Path | None:
+        if encoded == dir_name:
+            return current
+        try:
+            children = sorted(current.iterdir())
+        except OSError:
+            return None
+        for child in children:
+            child_encoded = f"{encoded}-{_encode_segment(child.name)}"
+            if dir_name != child_encoded and not dir_name.startswith(child_encoded + "-"):
+                continue
+            if not child.is_dir():
+                continue
+            found = walk(child, child_encoded)
+            if found is not None:
+                return found
+        return None
+
+    return walk(root, "")
+
+
+def _repo_name_dir(directory: Path, root: Path) -> Path:
+    """Return the directory that names the project containing ``directory``.
+
+    That is the enclosing git repository, with worktrees mapped to their main
+    repository; a directory outside any repository names itself.
+    """
+    for candidate in (directory, *directory.parents):
+        if candidate != root and root not in candidate.parents:
+            break
+        dotgit = candidate / ".git"
+        if dotgit.is_dir():
+            return candidate
+        if dotgit.is_file():
+            match = re.match(r"gitdir:\s*(.+)", dotgit.read_text(encoding="utf-8").strip())
+            if match:
+                gitdir = Path(match.group(1))
+                if not gitdir.is_absolute():
+                    gitdir = candidate / gitdir
+                if gitdir.parent.name == "worktrees" and gitdir.parent.parent.name == ".git":
+                    return gitdir.parent.parent.parent
+            return candidate
+    return directory
+
+
+def extract_project_name(dir_name: str, root: Path = Path("/")) -> str:
+    """Return the short project name used for vault folders and tags.
+
+    Resolves the encoded Claude Code project key to its real directory and
+    uses the repository folder name. Falls back to a key heuristic when the
+    directory no longer exists on this machine.
+    """
+    directory = resolve_project_dir(dir_name, root)
+    if directory is not None:
+        project = re.sub(r"\s+", "-", _repo_name_dir(directory, root).name)
+        if project:
+            return project
+
     name = dir_name.lstrip("-")
 
     # Strip user home prefix

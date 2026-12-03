@@ -171,12 +171,67 @@ class TestExtractProjectName:
         ("-home-user-projects-my-app", "my-app"),
         ("-Users-rhuss-src-quick-tool", "quick-tool"),
     ])
-    def test_extraction(self, sync_mod: ModuleType, dir_name: str, expected: str) -> None:
-        assert sync_mod.extract_project_name(dir_name) == expected
+    def test_extraction(self, sync_mod: ModuleType, tmp_path: Path, dir_name: str, expected: str) -> None:
+        # Empty root: the directory does not exist, so the key heuristic applies.
+        assert sync_mod.extract_project_name(dir_name, root=tmp_path) == expected
 
-    def test_fallback_single_segment(self, sync_mod: ModuleType) -> None:
-        result = sync_mod.extract_project_name("-Development")
+    def test_fallback_single_segment(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        result = sync_mod.extract_project_name("-Development", root=tmp_path)
         assert result != ""
+
+
+def _git_repo(path: Path) -> Path:
+    (path / ".git").mkdir(parents=True)
+    return path
+
+
+class TestExtractProjectNameFromDirectory:
+    """When the encoded key resolves to a real directory, its git repo names the project."""
+
+    def test_repo_inside_hyphenated_group_folder(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        # Key alone suggests "sdlc-agent-eval-harness" ("ai" is a skip segment).
+        _git_repo(tmp_path / "Users/roland/Projects/upstream/ai-sdlc/agent-eval-harness")
+        key = "-Users-roland-Projects-upstream-ai-sdlc-agent-eval-harness"
+        assert sync_mod.extract_project_name(key, root=tmp_path) == "agent-eval-harness"
+
+    def test_repo_named_like_its_group_folder(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        _git_repo(tmp_path / "Users/roland/Projects/upstream/corgi/corgi")
+        key = "-Users-roland-Projects-upstream-corgi-corgi"
+        assert sync_mod.extract_project_name(key, root=tmp_path) == "corgi"
+
+    def test_backtracks_from_misleading_prefix(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        # tools/cc/deck also encodes as "...tools-cc-deck" but leads nowhere.
+        (tmp_path / "Users/roland/Projects/tools/cc/deck").mkdir(parents=True)
+        _git_repo(tmp_path / "Users/roland/Projects/tools/cc-deck/cc-deck")
+        key = "-Users-roland-Projects-tools-cc-deck-cc-deck"
+        assert sync_mod.extract_project_name(key, root=tmp_path) == "cc-deck"
+
+    def test_worktree_counts_as_main_repo(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        repo = _git_repo(tmp_path / "Users/roland/Projects/haus/server-setup")
+        admin = repo / ".git/worktrees/005-emergency-pi"
+        admin.mkdir(parents=True)
+        wt = repo / ".claude/worktrees/005-emergency-pi"
+        wt.mkdir(parents=True)
+        (wt / ".git").write_text(f"gitdir: {admin}\n", encoding="utf-8")
+        key = "-Users-roland-Projects-haus-server-setup--claude-worktrees-005-emergency-pi"
+        assert sync_mod.extract_project_name(key, root=tmp_path) == "server-setup"
+
+    def test_subdirectory_belongs_to_its_repo(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        repo = _git_repo(tmp_path / "Users/roland/Projects/haus/server-setup")
+        (repo / "resources").mkdir()
+        key = "-Users-roland-Projects-haus-server-setup-resources"
+        assert sync_mod.extract_project_name(key, root=tmp_path) == "server-setup"
+
+    def test_folder_outside_any_repo_uses_its_own_name(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        (tmp_path / "Users/roland/Projects/plugins/cc-spex").mkdir(parents=True)
+        key = "-Users-roland-Projects-plugins"
+        assert sync_mod.extract_project_name(key, root=tmp_path) == "plugins"
+
+    def test_whitespace_in_folder_name_becomes_hyphen(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        # The name doubles as an Obsidian tag, which cannot contain spaces.
+        (tmp_path / "Users/roland/Projects/private/Budapest 2026").mkdir(parents=True)
+        key = "-Users-roland-Projects-private-Budapest-2026"
+        assert sync_mod.extract_project_name(key, root=tmp_path) == "Budapest-2026"
 
 
 class TestFindChangedFiles:

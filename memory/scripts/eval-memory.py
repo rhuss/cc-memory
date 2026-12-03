@@ -20,6 +20,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import logging
 import os
@@ -1662,31 +1663,25 @@ OBSIDIAN_VAULT = Path(
 CONCEPTS_DIR = OBSIDIAN_VAULT / "Claude-Memory" / "concepts"
 
 
-def _extract_project_name(dir_name: str) -> str:
-    """Extract a human-readable project name from CC encoded dir name.
+def _sync_module():
+    """Load sync-memory-to-obsidian.py (same directory) as a module, once."""
+    module = sys.modules.get("sync_memory")
+    if module is None:
+        script = Path(__file__).resolve().parent / "sync-memory-to-obsidian.py"
+        spec = importlib.util.spec_from_file_location("sync_memory", script)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["sync_memory"] = module
+        spec.loader.exec_module(module)
+    return module
 
-    Reuses the same logic as the sync script.
+
+def _extract_project_name(dir_name: str, root: Path = Path("/")) -> str:
+    """Extract the project name from a CC encoded dir name.
+
+    Delegates to the sync script so corpus reports use the vault folder names.
     """
-    name = dir_name.lstrip("-")
-    name = re.sub(r"^Users-[^-]+-", "", name)
-    name = re.sub(r"^home-[^-]+-", "", name)
-    name = re.sub(r"^private-", "", name)
-
-    common_segments = {
-        "Work", "Development", "projects", "priv", "src", "code",
-        "repos", "context", "engineering", "ai", "personal",
-        "open-source", "opensource", "tmp", "temp",
-    }
-
-    parts = name.split("-")
-    start_idx = len(parts)
-    for i in range(len(parts) - 1, -1, -1):
-        if parts[i] in common_segments:
-            break
-        start_idx = i
-
-    project = "-".join(parts[start_idx:])
-    return project if project else parts[-1]
+    return _sync_module().extract_project_name(dir_name, root=root)
 
 
 def scan_memory_corpus(cc_base_dir: Path | None = None) -> CorpusSnapshot:

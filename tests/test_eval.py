@@ -675,6 +675,12 @@ class TestExtractProjectName:
         result = eval_mod._extract_project_name("-private-Users-test-Development-myproject")
         assert result == "myproject"
 
+    def test_matches_sync_for_existing_repo(self, eval_mod, tmp_path):
+        # Same name as the vault sync, so corpus reports line up with vault folders.
+        (tmp_path / "Users/roland/Projects/upstream/corgi/corgi/.git").mkdir(parents=True)
+        result = eval_mod._extract_project_name("-Users-roland-Projects-upstream-corgi-corgi", root=tmp_path)
+        assert result == "corgi"
+
 
 class TestScanMemoryCorpus:
     """Tests for scan_memory_corpus."""
