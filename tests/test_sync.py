@@ -929,6 +929,56 @@ class TestRefreshAllKnowledgeIndexes:
         assert memory_md.exists()
         assert "test-concept" in memory_md.read_text()
 
+    def test_matches_project_names_case_insensitively(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        # Concept members keep older vault folder names ("openshell", "Blog"),
+        # while the project now resolves to its real directory ("OpenShell", "blog").
+        cc_dir = tmp_path / "cc"
+        proj = cc_dir / "-Users-test-OpenShell" / "memory"
+        _make_memory_file(proj, "a.md")
+
+        vault = tmp_path / "vault"
+        concepts = vault / "concepts"
+        concepts.mkdir(parents=True)
+        (concepts / "case-concept.md").write_text(textwrap.dedent("""\
+            ---
+            name: case-concept
+            description: Member listed under a lowercase project
+            ---
+
+            ## Membership
+
+            - `openshell/feedback_x.md` -- x
+        """), encoding="utf-8")
+
+        sync_mod.refresh_all_knowledge_indexes(cc_dir, vault)
+        memory_md = proj / "MEMORY.md"
+        assert memory_md.exists()
+        assert "case-concept" in memory_md.read_text()
+
+    def test_case_variants_list_an_entry_once(self, sync_mod: ModuleType, tmp_path: Path) -> None:
+        cc_dir = tmp_path / "cc"
+        proj = cc_dir / "-Users-test-blog" / "memory"
+        _make_memory_file(proj, "a.md")
+
+        vault = tmp_path / "vault"
+        concepts = vault / "concepts"
+        concepts.mkdir(parents=True)
+        (concepts / "voice.md").write_text(textwrap.dedent("""\
+            ---
+            name: voice
+            description: Members under two spellings of one project
+            ---
+
+            ## Membership
+
+            - `Blog/feedback_a.md` -- a
+            - `blog/feedback_b.md` -- b
+        """), encoding="utf-8")
+
+        sync_mod.refresh_all_knowledge_indexes(cc_dir, vault)
+        text = (proj / "MEMORY.md").read_text()
+        assert text.count("[voice]") == 1
+
 
 class TestCheckDistillation:
     def test_suggests_when_threshold_met(self, sync_mod: ModuleType, mem_tree, monkeypatch, tmp_path: Path) -> None:

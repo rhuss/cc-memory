@@ -19,7 +19,7 @@ Execute the memory sync pipeline that synchronizes CC memory files to the memory
 Before running the sync, verify that the SessionEnd hook is correctly registered and points to the current plugin version. Run this check silently and only report problems.
 
 ```bash
-EXPECTED_HOOK="uv run ${CLAUDE_PLUGIN_DIR}/scripts/sync-memory-to-obsidian.py"
+EXPECTED_HOOK="uv run ${CLAUDE_PLUGIN_ROOT}/scripts/sync-memory-to-obsidian.py"
 SETTINGS="$HOME/.claude/settings.json"
 
 HOOK_OK=true
@@ -71,24 +71,17 @@ If the hook is OK, say nothing. Proceed to execution.
 
 ## Execution
 
-Locate and run the sync script from the plugin directory:
-
-```bash
-SYNC_SCRIPT="${CLAUDE_PLUGIN_DIR}/scripts/sync-memory-to-obsidian.py"
-if [[ ! -f "$SYNC_SCRIPT" ]]; then
-  SYNC_SCRIPT="$(find ~/.claude -path '*/memory/*/scripts/sync-memory-to-obsidian.py' 2>/dev/null | head -1)"
-fi
-```
+Run the sync script from this plugin's directory. If `${CLAUDE_PLUGIN_ROOT}` was not replaced with a path when this skill loaded, use this skill's base directory instead: the script is `<base directory>/../../scripts/sync-memory-to-obsidian.py`. Never locate it with `find ~/.claude`: the plugin cache keeps copies of older plugin versions, and an old script writes vault folders under outdated project names.
 
 For a normal incremental sync:
 ```bash
-uv run "$SYNC_SCRIPT"
+uv run "${CLAUDE_PLUGIN_ROOT}/scripts/sync-memory-to-obsidian.py"
 ```
 
 If the user passed `--force`, delete the `.last-sync` marker before running:
 ```bash
 rm -f ~/Obsidian/ro14nd/Claude-Memory/.last-sync
-uv run "$SYNC_SCRIPT"
+uv run "${CLAUDE_PLUGIN_ROOT}/scripts/sync-memory-to-obsidian.py"
 ```
 
 ## Post-Sync

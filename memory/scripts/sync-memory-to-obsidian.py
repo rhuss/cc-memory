@@ -1028,13 +1028,30 @@ def write_knowledge_section(memory_md: Path, entries: str) -> None:
 # T029: Refresh all knowledge indexes
 # ---------------------------------------------------------------------------
 
+def _fold_project_case(knowledge_map: dict[str, str]) -> dict[str, str]:
+    """Key knowledge entries by case-folded project name.
+
+    Concept members keep the vault folder names of earlier syncs ("openshell",
+    "Blog"), while a project now resolves to its real directory name
+    ("OpenShell", "blog"). Spellings that differ only in case are one project;
+    their entries are merged, each line once.
+    """
+    folded: dict[str, list[str]] = {}
+    for proj, entries in knowledge_map.items():
+        lines = folded.setdefault(proj.casefold(), [])
+        for line in entries.splitlines(keepends=True):
+            if line not in lines:
+                lines.append(line)
+    return {proj: "".join(lines) for proj, lines in folded.items()}
+
+
 def refresh_all_knowledge_indexes(cc_memory_dir: Path, vault_dir: Path) -> None:
-    knowledge_map = build_knowledge_entries(vault_dir)
+    knowledge_map = _fold_project_case(build_knowledge_entries(vault_dir))
     if not knowledge_map:
         return
     for mem_dir in _iter_memory_dirs(cc_memory_dir):
         proj_dir_name = mem_dir.parent.name
-        short_name = extract_project_name(proj_dir_name)
+        short_name = extract_project_name(proj_dir_name).casefold()
         if short_name in knowledge_map:
             memory_md = mem_dir / "MEMORY.md"
             write_knowledge_section(memory_md, knowledge_map[short_name])

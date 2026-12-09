@@ -155,18 +155,15 @@ Track kept and deleted files in separate lists.
 
 ## Step 4: Auto-Sync
 
-Locate and run the sync script:
+Run this plugin's sync script:
 
 ```bash
-SYNC_SCRIPT="$(find ~/.claude -path '*/memory/*/scripts/sync-memory-to-obsidian.py' 2>/dev/null | head -1)"
+uv run "${CLAUDE_PLUGIN_ROOT}/scripts/sync-memory-to-obsidian.py" 2>/dev/null
 ```
 
-If found, run it:
-```bash
-uv run "$SYNC_SCRIPT" 2>/dev/null
-```
+If `${CLAUDE_PLUGIN_ROOT}` was not replaced with a path when this skill loaded, use this skill's base directory instead: the script is `<base directory>/../../scripts/sync-memory-to-obsidian.py`. Never locate it with `find ~/.claude`: the plugin cache keeps copies of older plugin versions, and an old script writes vault folders under outdated project names.
 
-If not found, warn:
+If the script exists at neither path, warn:
 ```
 Sync script not found. Triage results are saved to source files.
 Run /memory:sync manually to update Obsidian.

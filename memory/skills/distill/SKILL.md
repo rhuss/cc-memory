@@ -408,20 +408,19 @@ Detect platform first and use the appropriate form.
 
 ### Step 3.4: Refresh Knowledge Indexes
 
-After distillation completes, refresh the `## Knowledge` section in each project's MEMORY.md by running the sync script's `refresh_all_knowledge_indexes` function:
+After distillation completes, run this plugin's sync script. Its last phase, `refresh_all_knowledge_indexes`, refreshes the `## Knowledge` section in each project's MEMORY.md:
 
 ```bash
-SYNC_SCRIPT="$(find ~/.claude -path '*/memory/*/scripts/sync-memory-to-obsidian.py' 2>/dev/null | head -1)"
-if [[ -n "$SYNC_SCRIPT" ]]; then
-  uv run "$SYNC_SCRIPT"
-fi
+uv run "${CLAUDE_PLUGIN_ROOT}/scripts/sync-memory-to-obsidian.py"
 ```
 
-This scans the concepts and insights directories, matches each knowledge file to projects via membership/source-projects, and writes a `## Knowledge` section with one-line entries to each relevant project's MEMORY.md. The next CC session in any of those projects will see the knowledge entries in its context.
+If `${CLAUDE_PLUGIN_ROOT}` was not replaced with a path when this skill loaded, use this skill's base directory instead: the script is `<base directory>/../../scripts/sync-memory-to-obsidian.py`. Never locate it with `find ~/.claude`: the plugin cache keeps copies of older plugin versions, and an old script writes vault folders under outdated project names.
+
+The knowledge refresh scans the concepts and insights directories, matches each knowledge file to projects via membership/source-projects, and writes a `## Knowledge` section with one-line entries to each relevant project's MEMORY.md. The next CC session in any of those projects will see the knowledge entries in its context.
 
 ### Step 3.5: Trigger Sync
 
-After distillation is complete, inform the user that they should run `/memory:sync` to update the Obsidian vault with all changes (merged memories, new concepts, updated MOC).
+Step 3.4 runs the full sync (changed memories, MOC, knowledge indexes). Recommend `/memory:sync` only when that run failed or was skipped.
 
 ## Rules
 
