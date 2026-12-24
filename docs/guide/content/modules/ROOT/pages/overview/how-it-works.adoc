@@ -52,6 +52,10 @@ One run of this script is a *sync*.
 * The commands: `/memory:sync`, `/memory:triage`, `/memory:lint`, `/memory:distill`, and `/memory:insight`, which you type in a session.
 * `MEMORY.md`: cc-memory adds a section named `Knowledge` to the index that Claude Code loads anyway.
 
+This picture shows how they work together, and the next sections go through it step by step:
+
+image::01-knowledge-cycle.svg["Cycle in six numbered steps: Claude saves memories during a session, the session ends and a hook starts the sync, the sync marks old memories, copies them to the vault, and links concepts and insights in MEMORY.md, and the next session loads MEMORY.md",role=expand]
+
 The results are kept in the *vault*, an ordinary folder that is `~/claude-vault` unless you choose another one.
 cc-memory writes only to the subfolder `Claude-Memory` there.
 This subfolder holds copies of your memories, in one folder per project that is named after the repository (or after the project folder, when there is no repository), and an index of all of them.

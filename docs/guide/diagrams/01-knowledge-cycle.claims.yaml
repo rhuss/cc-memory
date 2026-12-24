@@ -1,0 +1,105 @@
+diagram: 01-knowledge-cycle
+claims:
+  - id: session-frame
+    kind: contains
+    elements: [f_session, f_session_t, work, commands]
+    text: The work with Claude and the plugin's commands both run inside Claude Code sessions. Claude executes the commands.
+    sources: ["cc-memory:README.md:194", "url:https://code.claude.com/docs/en/memory"]
+  - id: memory-frame
+    kind: contains
+    elements: [f_memory, f_memory_t, memories, memory_md]
+    text: Each project has its own memory directory, which holds MEMORY.md and one file per memory.
+    sources: ["url:https://code.claude.com/docs/en/memory"]
+  - id: vault-frame
+    kind: contains
+    elements: [f_vault, f_vault_t, copies, concepts, insights]
+    text: The vault is a folder. In its subfolder for cc-memory it holds one folder per project with the copies, the index note, concepts/, and insights/.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:285-303,419-430,780-781,844-845,872-873", "cc-memory:memory/skills/distill/SKILL.md:28-29", "cc-memory:memory/skills/insight/SKILL.md:83-84", "cc-memory:README.md:159"]
+  - id: work
+    kind: label
+    elements: [work]
+    text: A Claude Code session in one of three projects (invented names). Each project has its own memory.
+    sources: ["url:https://code.claude.com/docs/en/memory"]
+  - id: commands
+    kind: label
+    elements: [commands]
+    text: The reader runs triage, lint, distill, and insight as slash commands in a session, when needed. The fifth command, /memory:sync, only starts the sync and is not drawn.
+    sources: ["cc-memory:README.md:82-84,194,215-221"]
+  - id: memories
+    kind: label
+    elements: [memories]
+    text: A memory is one topic file in the memory directory.
+    sources: ["url:https://code.claude.com/docs/en/memory"]
+  - id: memory-md
+    kind: label
+    elements: [memory_md]
+    text: MEMORY.md is the index with one line per memory. The sync adds the Knowledge section to it.
+    sources: ["url:https://code.claude.com/docs/en/memory", "cc-memory:memory/scripts/sync-memory-to-obsidian.py:1032-1049"]
+  - id: sync
+    kind: label
+    elements: [sync]
+    text: The sync is one run of the plugin's Python script, which works outside of Claude.
+    sources: ["cc-memory:README.md:182", "cc-memory:memory/scripts/sync-memory-to-obsidian.py:438-559"]
+  - id: copies
+    kind: label
+    elements: [copies]
+    text: The vault keeps copies of the memories of all projects, and an index note that lists them.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:237-245,419-430,780-839"]
+  - id: concepts
+    kind: label
+    elements: [concepts]
+    text: A concept describes a structural pattern that memories of several projects share.
+    sources: ["cc-memory:memory/skills/distill/SKILL.md:150-164,176-199"]
+  - id: insights
+    kind: label
+    elements: [insights]
+    text: An insight is a finding from the current session, saved as a note.
+    sources: ["cc-memory:memory/skills/insight/SKILL.md:15-19,44-54"]
+  - id: save
+    kind: connects
+    elements: [a_save, n1, n1_t, t1]
+    text: Claude saves memories into the memory directory of the project during a session.
+    sources: ["url:https://code.claude.com/docs/en/memory"]
+  - id: end
+    kind: connects
+    elements: [a_end, n2, n2_t, t2]
+    text: When a session ends, Claude Code fires the SessionEnd hook, which starts the sync script.
+    sources: ["cc-memory:README.md:182", "cc-memory:memory/scripts/register-hook.sh:2-8,15-17", "url:https://code.claude.com/docs/en/hooks"]
+  - id: mark
+    kind: connects
+    elements: [a_mark, n3, n3_t, t3]
+    text: The sync updates the usage fields of the memories of active projects and marks old memories as questioned, in the memory files themselves.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:464-505,610-617,624-641,648-659,666-735,742-770"]
+  - id: copy
+    kind: connects
+    elements: [a_copy, n4, n4_t, t4]
+    text: The sync copies new and changed memories into the vault and then writes the index note again.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:237-245,395-431,507-528"]
+  - id: know
+    kind: connects
+    elements: [a_know, n5, n5_t, t5]
+    text: The sync writes the Knowledge section into MEMORY.md, with one linked line for each concept and insight that belongs to the project.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:542-545,954-1025,1032-1049,1073-1082"]
+  - id: next
+    kind: connects
+    elements: [a_next, n6, n6_t, t6]
+    text: Claude Code loads MEMORY.md at the start of the next session (the first 200 lines or 25KB).
+    sources: ["url:https://code.claude.com/docs/en/memory", "cc-memory:README.md:196"]
+  - id: tidy
+    kind: connects
+    elements: [a_tidy, t_tidy]
+    text: Triage confirms or deletes questioned memories, lint checks all memories and changes them only after confirmation, and distill merges and shortens memories.
+    sources: ["cc-memory:memory/skills/triage/SKILL.md:18-24,44-60,109-127,137-145", "cc-memory:memory/skills/lint/SKILL.md:18-43,74", "cc-memory:memory/skills/distill/SKILL.md:33-35,70-76,109-120"]
+  - id: distill-concepts
+    kind: connects
+    elements: [a_concepts, t_concepts]
+    text: /memory:distill writes concept files into the concepts folder of the vault.
+    sources: ["cc-memory:memory/skills/distill/SKILL.md:28-29,176-178"]
+  - id: insight-insights
+    kind: connects
+    elements: [a_insights, t_insights]
+    text: /memory:insight writes an insight note into the insights folder of the vault.
+    sources: ["cc-memory:memory/skills/insight/SKILL.md:83-88"]
+  - id: legend
+    kind: legend
+    elements: [lg_claude, lg_claude_t, lg_script, lg_script_t, lg_you, lg_you_t]

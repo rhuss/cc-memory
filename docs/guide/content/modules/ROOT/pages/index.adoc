@@ -90,6 +90,10 @@ It updates the usage data of the memories, marks old ones, and copies new and ch
 Finally, it writes a section named `Knowledge` at the end of the `MEMORY.md` of the projects that contributed to a concept.
 The next session in such a project loads this index, so Claude sees the line, unless the index is too long to be loaded completely, and can open the concept when it fits the task.
 
+This picture shows the cycle, and in blue what you run or read yourself:
+
+image::01-knowledge-cycle.svg["Cycle in six numbered steps: Claude saves memories during a session, the session ends and a hook starts the sync, the sync marks old memories, copies them to the vault, and links concepts and insights in MEMORY.md, and the next session loads MEMORY.md",role=expand]
+
 A script can compare dates, but it cannot tell whether two memories contradict each other.
 That is why the commands run inside a session, where Claude reads and judges.
 Besides `/memory:distill` and `/memory:triage`, there is `/memory:lint`, which reports contradictions, and `/memory:insight`, which saves a finding that is useful beyond one project.

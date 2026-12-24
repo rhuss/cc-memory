@@ -1,0 +1,85 @@
+diagram: 02-memory-lifecycle
+claims:
+  - id: active
+    kind: label
+    elements: [active]
+    text: Active is the normal state. A memory without a status field counts as active.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:653,679", "cc-memory:README.md:293"]
+  - id: questioned
+    kind: label
+    elements: [questioned]
+    text: A memory with the status questioned is marked for review, because it may be out of date.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:648-659", "cc-memory:README.md:294"]
+  - id: deleted
+    kind: label
+    elements: [deleted]
+    text: Deleted means that the memory file is removed. It is not a status value.
+    sources: ["cc-memory:memory/skills/triage/SKILL.md:125,141-145", "cc-memory:README.md:296"]
+  - id: copy
+    kind: label
+    elements: [copy]
+    text: The copy in the vault stays when the memory is deleted, because the sync only writes copies of files that exist and never removes one.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:237-245,395-431,507-528", "cc-memory:README.md:296"]
+  - id: sync-reasons
+    kind: contains
+    elements: [f_sync, f_sync_t, r_age, r_inactive, r_project]
+    text: The sync sets the status questioned for three reasons, age, inactive, and project-inactive, and no others.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:484-500,695-732,758-768"]
+  - id: age
+    kind: label
+    elements: [r_age]
+    text: age is set when last-referenced is not within the last 30 days (or is missing) and last-validated is older than 90 days (or is missing or not a date).
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-568,666-735"]
+  - id: inactive
+    kind: label
+    elements: [r_inactive]
+    text: inactive has the same condition, but applies when referenced-count is 0, and the limit for last-validated is 60 days.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-568,683-711"]
+  - id: project-inactive
+    kind: label
+    elements: [r_project]
+    text: project-inactive is set for all active memories of a project when none of its memory files has changed for more than 60 days.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:569,742-770"]
+  - id: contradiction
+    kind: label
+    elements: [r_contra]
+    text: /memory:lint finds contradicting memories, recommends the reason contradiction for the less certain one, and changes the file only with the consent of the reader.
+    sources: ["cc-memory:memory/skills/lint/SKILL.md:29-33,74"]
+  - id: back
+    kind: label
+    elements: [back]
+    text: /memory:triage confirms a memory, by itself for lasting feedback or when the reader chooses Keep. The reader can also edit the front matter, because the sync reads the status from the file.
+    sources: ["cc-memory:memory/skills/triage/SKILL.md:46-60,78-88,123-124,137-139", "cc-memory:memory/scripts/sync-memory-to-obsidian.py:675-679"]
+  - id: mark
+    kind: connects
+    elements: [a_mark1, a_mark2]
+    text: The sync moves a memory only from active to questioned.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:270-275,648-659"]
+  - id: lint
+    kind: connects
+    elements: [a_lint1, a_lint2]
+    text: After a lint report, an active memory becomes questioned with the reason contradiction when the reader agrees.
+    sources: ["cc-memory:memory/skills/lint/SKILL.md:33,74"]
+  - id: confirm
+    kind: connects
+    elements: [a_back1, a_back2]
+    text: Confirming sets the status back to active, removes the reason, and sets last-validated to today.
+    sources: ["cc-memory:memory/skills/triage/SKILL.md:78-88,137-139"]
+  - id: delete-questioned
+    kind: connects
+    elements: [a_del_q, t_del_q]
+    text: Triage deletes a questioned memory when the reader chooses Delete. Distill reads questioned memories too, and deletes merged duplicates and one of two contradicting memories.
+    sources: ["cc-memory:memory/skills/triage/SKILL.md:18-24,123-125,141-145", "cc-memory:memory/skills/distill/SKILL.md:50,70-76,100-106"]
+  - id: delete-active
+    kind: connects
+    elements: [a_del_a, t_del_a]
+    text: Distill reads active memories, and deletes duplicates it has merged and a memory that the reader chooses to delete in a contradiction.
+    sources: ["cc-memory:memory/skills/distill/SKILL.md:50,70-76,100-106"]
+  - id: sync-copy
+    kind: connects
+    elements: [a_copy, t_copy]
+    text: The sync writes a copy of every new or changed memory into the vault.
+    sources: ["cc-memory:memory/scripts/sync-memory-to-obsidian.py:237-245,395-431,507-528"]
+  - id: legend
+    kind: legend
+    elements: [lg_active, lg_active_t, lg_sync, lg_sync_t, lg_you, lg_you_t, lg_red, lg_red_t]

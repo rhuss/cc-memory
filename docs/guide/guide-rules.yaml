@@ -127,3 +127,12 @@ rules:
       - 'include::(ROOT:)?partial\$baseline-note\.adoc\[\]'
       - 'xref:use/index\.adoc'
       - 'xref:adapt/index\.adoc'
+  - glob: "content/modules/ROOT/pages/index.adoc"
+    require:
+      - 'image::01-knowledge-cycle\.svg'
+  - glob: "content/modules/ROOT/pages/overview/how-it-works.adoc"
+    require:
+      - 'image::01-knowledge-cycle\.svg'
+  - glob: "content/modules/ROOT/pages/overview/memory-lifecycle.adoc"
+    require:
+      - 'image::02-memory-lifecycle\.svg'
