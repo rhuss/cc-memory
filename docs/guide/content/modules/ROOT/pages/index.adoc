@@ -15,6 +15,7 @@
 // cc-memory:memory/scripts/register-hook.sh:2-8,15-22
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:237-245,282-303,395-431,447-451,464-548
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:595-603,610-641,648-659,666-770,780-899,906-935,954-1049,1073-1082
+// cc-memory:memory/scripts/eval-memory.py:1057-1178,1181-1216
 // cc-memory:memory/skills/sync/SKILL.md:17-77
 // cc-memory:memory/skills/triage/SKILL.md:44-60,109-127
 // cc-memory:memory/skills/lint/SKILL.md:18-43,70-74
@@ -37,13 +38,14 @@ xref:overview/when-it-pays-off.adoc[When cc-memory pays off] helps you decide.
 
 * *Developer*: you want to install cc-memory and work with it.
 Start with xref:use/index.adoc[Use cc-memory], which leads you from the installation to your first concept.
-* *Experienced user*: you want to change where the notes go and what Claude sees, or test whether it follows them.
+* *Experienced user*: you want to change where the notes go and what Claude sees, or test with fixed questions whether Claude follows a memory at all.
 Start with xref:adapt/index.adoc[Adapt cc-memory].
 
-Before these two parts, an overview explains when the plugin is worth the effort and how it works.
-After them, a reference lists every command, setting, and file.
+Before these two parts, an overview explains when the plugin is worth the effort and xref:overview/how-it-works.adoc[how it works].
+After them, a reference lists every xref:reference/commands.adoc[command], xref:reference/configuration.adoc[setting], and xref:reference/files.adoc[file].
 All examples use invented projects.
-The commands were tested in a container with invented notes, except those that need Claude Code.
+Their output comes from a container with invented notes.
+Steps that need Claude Code itself could not run there, so they follow the instructions of the plugin and the documentation.
 
 == What you can do with it
 
@@ -54,12 +56,13 @@ When you run `/memory:distill`, Claude compares the notes of all projects and ca
 It then writes a concept, and Claude sees a line about it at the start of a session in all three projects.
 
 Or you have months of notes and no idea which ones still hold.
-cc-memory marks those that have not been confirmed or used for a long time.
+When a project has been quiet for a while, cc-memory marks the notes there that nobody has confirmed for a long time.
 With `/memory:triage` you go through them one at a time, and keep or delete each one.
 Claude confirms old corrections by itself when they look like lasting rules, so you decide only about the rest.
 
 Perhaps you only want to see what Claude has noted about your work.
-Then open the folder with the copies, which has an index of all projects.
+Then open the folder where cc-memory collects copies of all notes.
+It has an index of all projects.
 
 == What the parts are
 
@@ -69,8 +72,8 @@ Each note is a small Markdown file, called a _memory_ in this guide.
 Next to the memories of a project is an index, `MEMORY.md`, and Claude Code loads the beginning of it when a session starts.
 
 cc-memory builds on these files.
-It collects the memories of all projects, keeps track of their age and use, and helps you to clean them up and combine them.
-As a plugin, it is an extension that you install into Claude Code, and it brings a script and five commands.
+It collects the memories of all projects, keeps track of their age and of the activity in their projects, and helps you to clean them up and combine them.
+As a plugin, it is an extension that you install into Claude Code, and it brings five commands and a script that runs when a session ends.
 
 The place where everything comes together is the _vault_, an ordinary folder on your machine.
 It holds copies of the memories, the concepts, and the index of all projects.
@@ -84,8 +87,8 @@ During a session, Claude writes memories as it always does.
 When the session ends, Claude Code starts the script of cc-memory through a _hook_, an entry in your settings that names a command to run at this moment.
 One run of the script is a _sync_, and it works without Claude.
 It updates the usage data of the memories, marks old ones, and copies new and changed ones to the vault.
-Finally, it writes a section named `Knowledge` into the `MEMORY.md` of the projects that contributed to a concept.
-The next session in such a project loads this index, so Claude sees the line and can open the concept when it fits the task.
+Finally, it writes a section named `Knowledge` at the end of the `MEMORY.md` of the projects that contributed to a concept.
+The next session in such a project loads this index, so Claude sees the line, unless the index is too long to be loaded completely, and can open the concept when it fits the task.
 
 A script can compare dates, but it cannot tell whether two memories contradict each other.
 That is why the commands run inside a session, where Claude reads and judges.
@@ -99,13 +102,14 @@ xref:overview/how-it-works.adoc[How cc-memory works] follows the whole cycle ste
 Auto memory needs no setup, and cc-memory does not replace it.
 The plugin costs you an installation, a hook in your settings, and commands that you run now and then.
 In return, old memories come up for review, and patterns across projects become visible.
+If you can already put a rule for all projects into one sentence, write it into `~/.claude/CLAUDE.md` instead, because a concept helps with patterns you have not noticed.
 This pays off when you work in several projects and collect memories faster than you can review them.
 If you stop using the plugin, your memories and the vault are still Markdown files on your machine that you can read.
 
 == Ways to use it
 
 The usual way is to install the plugin from its marketplace, a catalog of plugins, and to let the sync write to the default folder.
-xref:use/install.adoc[Install cc-memory] shows this, and also the installation from source for those who want to change the code.
+xref:use/install.adoc[Install cc-memory] shows this, and also the installation from source.
 If you already keep notes in a folder of your own, for example in Obsidian, cc-memory can write to a subfolder there, see xref:adapt/configuration.adoc#use-another-folder[Use another folder].
 
 You do not have to use every command.
@@ -117,7 +121,8 @@ cc-memory has an {cc-memory-blob}/LICENSE[MIT license], and its version is in {c
 Four things can influence your decision:
 
 * The vault is `~/claude-vault` unless you choose another folder, and the folder has to exist before the first sync.
-* The sync judges a memory by dates, so it can mark one that is still true and miss one that is wrong.
+* The sync judges by dates, and it counts all memories of a project as used when one of them changes.
+It can mark a memory that is still true, and it marks nothing in a project whose memories keep changing.
 * In `/memory:lint` and `/memory:distill`, Claude reads the memories of all projects.
 If they are too many for one session, a distillation stops and suggests that you go topic by topic.
 * `/memory:distill` merges duplicates and shortens long memories without asking, and there is no undo.
