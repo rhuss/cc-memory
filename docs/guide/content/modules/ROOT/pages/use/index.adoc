@@ -8,7 +8,7 @@
 // url:https://code.claude.com/docs/en/hooks
 // cc-memory:README.md:1-5,59,141-145,194-196,217-221
 // cc-memory:memory/scripts/register-hook.sh:2-8
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:31-37,237-245,285-308,395-431,438-559,610-641,648-659
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:31-37,237-245,285-308,395-431,438-559,595-603,610-641,648-659
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:666-770,780-841,954-1049,1073-1082
 // cc-memory:memory/skills/sync/SKILL.md:17-63,65-84
 // cc-memory:memory/skills/triage/SKILL.md:44-60,109-154
@@ -43,9 +43,10 @@ When a session ends, Claude Code starts a script of cc-memory.
 This _sync_ needs no input from you:
 
 * It copies new and changed memories to the vault.
-* It keeps a counter and a date of last use in the front matter of your memories, the block of fields at the top of each file.
+* It updates a counter and a date in the front matter of your memories, the block of fields at the top of each file.
+They show when there was last a new or changed memory in the project, not whether Claude used a particular one.
 * It marks memories that may be out of date as `questioned`, but does not delete them.
-* It adds a line about each concept to the `MEMORY.md` of the projects the concept comes from.
+* It adds a line about each concept to `MEMORY.md`, the index of a project's memories, in the projects the concept comes from.
 Claude Code loads the beginning of this file when a session starts, so Claude can open the concept when it fits the task.
 
 xref:overview/how-it-works.adoc[How cc-memory works] describes all steps.
@@ -54,7 +55,7 @@ xref:overview/how-it-works.adoc[How cc-memory works] describes all steps.
 
 The script compares dates and copies files, but it cannot tell whether a memory is still true or whether two memories say the same.
 Claude can judge that, or ask you, when you type one of these commands in a session.
-None of them has a fixed schedule:
+None of them has a fixed schedule, so the table shows when each one is useful:
 
 [cols="2,3,4"]
 |===
@@ -62,12 +63,13 @@ None of them has a fixed schedule:
 
 |xref:use/sync.adoc[`/memory:sync`]
 |You do not want to wait for the end of the session, or you updated the plugin.
-|A vault that is up to date, and a warning if the automatic sync is not set up correctly.
+|A vault that is up to date, and a warning if the hook for the automatic sync is missing or belongs to another version of the plugin.
 
 |xref:use/triage.adoc[`/memory:triage`]
 |The sync has marked memories as `questioned`.
+xref:use/first-weeks.adoc[Your first weeks] shows how to look for them.
 |A decision about the marked memories.
-Claude confirms feedback that looks like a lasting rule, and asks you whether to keep or delete the rest.
+Claude confirms memories of the type `feedback`, such as your corrections, without asking if they look like lasting rules, and asks you whether to keep or delete the rest.
 
 |xref:use/distill.adoc[`/memory:distill`]
 |Memories in several projects sound alike.
@@ -75,12 +77,12 @@ Claude confirms feedback that looks like a lasting rule, and asks you whether to
 
 |xref:use/lint.adoc[`/memory:lint`]
 |You suspect that memories contradict each other.
-|A report about contradictions, memories without links, and topics that no memory covers as a whole.
+|A report about contradictions, memories without links, and topics that several memories mention but none sums up.
 
 |xref:use/insight.adoc[`/memory:insight`]
 |A session led to a conclusion that also helps in other projects.
 |An _insight_, a note with this conclusion in the vault, or the reason why Claude did not write one.
-The projects named in it get a line in their `MEMORY.md`, as for a concept.
+With the next sync, the projects named in it get a line in their `MEMORY.md`, as for a concept.
 |===
 
 [CAUTION]
