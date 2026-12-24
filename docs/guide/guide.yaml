@@ -51,3 +51,7 @@ branding:
   wordmark: cc-memory
   theme: neutral
   footer: none
+
+pages:
+  enabled: true
+  url: https://rhuss.github.io/cc-memory/

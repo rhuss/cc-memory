@@ -4,6 +4,7 @@
 # playbook that tools/guide/playbook.py generates from this file instead (build/).
 site:
   title: "The cc-memory guide"
+  url: https://rhuss.github.io/cc-memory/
   start_page: guide::index.adoc
 content:
   sources:
