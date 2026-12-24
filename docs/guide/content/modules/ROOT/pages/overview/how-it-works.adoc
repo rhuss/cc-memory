@@ -54,7 +54,7 @@ One run of this script is a *sync*.
 
 The results are kept in the *vault*, an ordinary folder that is `~/claude-vault` unless you choose another one.
 cc-memory writes only to the subfolder `Claude-Memory` there.
-This subfolder holds copies of your memories, in one folder per project that is named after the repository, and an index of all of them.
+This subfolder holds copies of your memories, in one folder per project that is named after the repository (or after the project folder, when there is no repository), and an index of all of them.
 You can read the vault with any editor, and Obsidian is optional.
 
 Two kinds of notes exist only in the vault:
@@ -84,7 +84,7 @@ If no memory of a project has changed for a long time, all its memories get this
 New and changed memories are copied, and the index of the vault is written again.
 Without any change, this step does nothing.
 . *Suggest a distillation.*
-When 20 or more memories are new or changed since the last `/memory:distill`, the script leaves a hint in `~/.claude/MEMORY.md`.
+When 20 or more memories are new or changed since the last `/memory:distill`, or 20 exist and you never ran it, the script leaves a hint in `~/.claude/MEMORY.md`.
 . *Refresh the Knowledge sections.*
 The script writes the current concepts and insights into the `MEMORY.md` of the projects they belong to.
 
@@ -113,13 +113,14 @@ In `/memory:triage`, `/memory:lint`, and `/memory:distill`, Claude reads your me
 |Command |What Claude does
 
 |`/memory:triage`
-|Goes through the questioned memories, confirms feedback that is merely old by fixed rules, and asks you whether to keep or delete the rest.
+|Goes through the questioned memories.
+It confirms old feedback by itself when the text names no version, year, or temporary situation, and asks you whether to keep or delete the rest.
 
 |`/memory:lint`
 |Reports contradictions, isolated memories, and missing topics, and changes nothing unless you agree.
 
 |`/memory:distill`
-|Merges duplicates, shortens wordy memories, asks you about contradictions, and writes concepts.
+|Merges duplicates and shortens wordy memories without asking, asks you about contradictions, and writes concepts.
 
 |`/memory:insight`
 |Writes an insight from the current session, if the finding is general enough.
@@ -152,6 +153,7 @@ In this example `shop-web` and `infra-scripts` get the same line, because one me
 A project without such a memory gets no line.
 A project that contributed to a broad concept also gets the narrower concepts below it.
 
+Every sync writes the section anew, so do not edit it or add lines below it.
 The section is at the end of `MEMORY.md`, and Claude Code cuts off a long file at the limit named above.
 Keep the index short, or Claude does not see these lines.
 xref:adapt/knowledge-surfacing.adoc[Tune what Claude sees] shows how to influence them.
