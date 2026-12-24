@@ -25,6 +25,7 @@
 // marketplace:.claude-plugin/marketplace.json:2,95-100
 // url:https://code.claude.com/docs/en/env-vars
 // url:https://code.claude.com/docs/en/plugins/cli-reference
+// url:https://code.claude.com/docs/en/plugins/loading
 
 This page lists the five commands of the plugin, its three scripts, and the `make` targets of the cc-memory repository.
 The variables they read are in the xref:reference/configuration.adoc[Configuration reference], and the files they write in xref:reference/files.adoc[Files and front matter].
@@ -46,10 +47,12 @@ Copies new and changed memories to the vault.
 [cols="1,4"]
 |===
 |Call |`/memory:sync [--force]`
-|Arguments |`--force` copies every memory again. Default: only new and changed ones.
+|Arguments |`--force` copies every memory again.
+Default: only new and changed ones.
 |Reads |`~/.claude/settings.json`, to check the `SessionEnd` hook that starts the sync, and everything the <<sync-script,sync script>> reads.
 |Changes |Everything the sync script changes, and the hook if it is missing or belongs to another version of the plugin.
-|Asks before |Changing the hook. Claude may also change it if you do not object.
+|Asks before |Changing the hook.
+Claude may also change it if you do not object.
 |Guide page |xref:use/sync.adoc[Sync your memories]
 |===
 
@@ -61,8 +64,10 @@ Looks for contradictions, orphans, and gaps in the memories, and reports them in
 |===
 |Call |`/memory:lint`
 |Arguments |None.
-|Reads |Memories with the status `active`, `questioned`, or none. Subfolders of a memory folder are left out.
-|Changes |Nothing by itself. After a change that you confirmed, it runs a sync.
+|Reads |Memories with the status `active`, `questioned`, or none.
+Subfolders of a memory folder are left out.
+|Changes |Nothing by itself.
+After a change that you confirmed, it runs a sync.
 |Asks before |Every change to a memory.
 |Guide page |xref:use/lint.adoc[Check your memories with lint]
 |===
@@ -77,6 +82,7 @@ Goes through the memories that are marked as `questioned`.
 |Arguments |None.
 |Reads |All `questioned` memories, also in subfolders.
 |Changes |Confirms or deletes memories, then runs a sync.
+If no memory is `questioned`, it stops without a sync.
 Without a question, it confirms memories of the type `feedback` with the reason `age`, unless the text contains an expression from a fixed list, such as `2026`.
 |Asks before |Confirming or deleting any other memory, one at a time.
 |Guide page |xref:use/triage.adoc[Triage questioned memories]
@@ -89,9 +95,11 @@ Saves a conclusion from the current session as a note in the vault.
 [cols="1,4"]
 |===
 |Call |`/memory:insight [title]`
-|Arguments |`title` is the title of the note. Default: Claude derives it from the content.
+|Arguments |`title` is the title of the note.
+Default: Claude derives it from the content.
 |Reads |The current session.
-|Changes |Writes one new file, `insights/insight-<name>.md`, in the output folder. Existing insights are not overwritten.
+|Changes |Writes one new file, `insights/insight-<name>.md`, in the output folder.
+Existing insights are not overwritten.
 If the conclusion fails one of three tests, nothing is written.
 |Asks before |Nothing.
 |Guide page |xref:use/insight.adoc[File an insight]
@@ -104,7 +112,8 @@ Merges and shortens memories, and writes patterns shared by several projects as 
 [cols="1,4"]
 |===
 |Call |`/memory:distill [topic]`
-|Arguments |`topic` limits the run to memories about this subject. Default: all memories.
+|Arguments |`topic` limits the run to memories about this subject.
+Default: all memories.
 |Reads |Memories with the status `active`, `questioned`, or none, without subfolders, the existing concepts, and `knowledge/config.yaml` of the plugin.
 |Changes |Without a question, it merges duplicates and deletes the extra files, shortens long memories, and creates, updates, and deletes concepts.
 It also updates `.last-distill` in the output folder, removes the hint "Distillation suggested" from `~/.claude/MEMORY.md`, and runs a sync.
@@ -132,7 +141,8 @@ ls "$SCRIPTS"
 ----
 // expect: contains "sync-memory-to-obsidian.py" and contains "eval-memory.py" and contains "register-hook.sh"
 
-After an xref:use/install.adoc#from-source[installation from source], the name is `memory@memory-plugin-development`.
+After an xref:use/install.adoc#from-source[installation from source], set `SCRIPTS` to the folder `memory/scripts` in your clone instead.
+The installed copy does not contain changes that you made after `make install`.
 
 A terminal does not see variables that are set in `~/.claude/settings.json`, see xref:adapt/configuration.adoc#variables[Set a variable].
 None of the scripts asks a question before it changes something.
@@ -150,6 +160,7 @@ The `SessionEnd` hook and the commands call it.
 In the vault: concepts, insights, and the titles of notes in `04-Zettelkasten/permanent` and `01-Projects`.
 Also `knowledge/config.yaml`, and transcripts in `~/.local/share/cc-deck/transcripts/` if there are any.
 |Changes |In `~/.claude/`: the front matter of memories, the `Knowledge` section in the `MEMORY.md` of projects, the hint "Distillation suggested" in `~/.claude/MEMORY.md`, and the log.
+Log files older than seven days are deleted.
 In the output folder: the copies, the index `MOC-Claude-Memory.md`, and `.last-sync`.
 |Asks before |Nothing.
 |Guide page |xref:use/sync.adoc#what-a-sync-changes[What a sync changes]
@@ -222,7 +233,7 @@ In these cases, the script copies nothing:
 
 |The vault folder does not exist
 |`1`
-|`ERROR: Obsidian vault not found at <folder>`
+|On the standard error output: `ERROR: Obsidian vault not found at <folder>`, and in a second line `Create this folder, or set OBSIDIAN_VAULT to a folder of your own.`
 |`Obsidian vault not found at <folder>`
 
 |The lock `.sync-lock` in the output folder exists or cannot be created
@@ -249,7 +260,9 @@ A lock that is older than 60 seconds is removed, and the sync runs.
 |Reads |The memories of all projects, without subfolders, and the concepts in the vault.
 |Changes |Writes a report `eval-<date>-<time>.json`.
 At its start, it renames each folder `memory.disabled` back to `memory` if the project has no `memory` folder.
-For the probes, it creates a test project in `~/.claude/eval/cc-memory` with a memory folder in `~/.claude/projects/`, and renames the memory folder of each tested project for a while.
+For the probes, it creates a test project in `~/.claude/eval/cc-memory` with a memory folder in `~/.claude/projects/`, and renames the memory folder of each tested project to `memory.disabled` for a while.
+If a tested project has both folders, it deletes `memory.disabled` first.
+A `memory` folder that appears during the test is deleted when the old one comes back, see xref:adapt/evaluation.adoc#restore[Bring memories back after an interruption].
 |Asks before |Nothing.
 |Guide page |xref:adapt/evaluation.adoc[Measure the effect]
 |===
@@ -322,8 +335,11 @@ The code is also `0` when a probe has the result `fail`, when a call of Claude f
 These stop the script before the first probe.
 The code is also `1` when a call of Claude failed in one of the other probes, but then the report is complete.
 
+It is `1` as well when Python stops with an error, and then there is no report.
+Examples are a variable such as `STALENESS_VALIDATION_DAYS` that is not a whole number, and a report folder that cannot be created.
+
 |`2`
-|An option or a value for `--layer` is unknown.
+|An option is unknown, its value is missing, or the value for `--layer` is not allowed.
 |===
 
 [#probes]
@@ -356,6 +372,7 @@ The other ten belong to the author's own projects.
 Each runs twice, with and without memories, and is skipped if its project folder does not exist.
 
 The categories `writing-style` and `cross-project` use the folder in `EVAL_CC_MEMORY_DIR`, and `workflow-behavior` the one in `EVAL_CC_SUPERPOWERS_DIR`.
+Their defaults are in the xref:reference/configuration.adoc#variables[Configuration reference].
 
 [cols="2,2,4,4"]
 |===
@@ -414,7 +431,8 @@ The categories `writing-style` and `cross-project` use the folder in `EVAL_CC_ME
 [cols="1,4"]
 |===
 |Call |`bash "$SCRIPTS/register-hook.sh" "uv run $SCRIPTS/sync-memory-to-obsidian.py"`
-|Arguments |The command of the hook, as one argument. Required, no default.
+|Arguments |The command of the hook, as one argument.
+Required, no default.
 |Reads |`~/.claude/settings.json`, with `jq`.
 |Changes |Adds the hook to `settings.json` with a timeout of 60 seconds, and saves the previous file as `settings.json.before-cc-memory`.
 It removes every `SessionEnd` hook whose command contains `sync-memory-to-obsidian` or `memory-plugin-development`, and keeps the others.
@@ -445,7 +463,8 @@ The targets exist only in a clone of the cc-memory repository, for an xref:use/i
 
 [cols="1,4"]
 |===
-|Call |`make <target>` in the folder of the clone. Without a target, `make` runs `validate`.
+|Call |`make <target>` in the folder of the clone.
+Without a target, `make` runs `validate`.
 |Asks before |Nothing.
 |Exit codes |`0` if the target succeeded, `2` if one of its commands failed.
 |Guide page |xref:use/install.adoc#from-source[Alternative: install from source]
@@ -473,7 +492,7 @@ The targets exist only in a clone of the cc-memory repository, for an xref:use/i
 
 |`check-hook`
 |Looks for the hook in `~/.claude/settings.json` with `scripts/check-hook.sh`, and prints `OK`, `MISSING`, or, if there is no such file, `FAIL`.
-After `OK`, it also warns `Script not found` when the hook is right, see xref:use/troubleshooting.adoc[Troubleshooting].
+After `OK`, it prints the warning `Script not found` even if the hook is correct, see xref:use/troubleshooting.adoc[Troubleshooting].
 |Nothing.
 
 |`help`
@@ -483,3 +502,4 @@ After `OK`, it also warns `Script not found` when the hook is right, see xref:us
 
 `scripts/ensure-hook.sh` looks up the folder of the installation from source and passes the command to `register-hook.sh`.
 It does not find an installation from the marketplace `cc-rhuss-marketplace`.
+Without an installation from source, it registers the old script `~/.claude/hooks/sync-memory-to-obsidian.sh` if that exists, and otherwise stops with an error.
