@@ -152,7 +152,7 @@ grep 'Synced' ~/.claude/logs/memory-sync-$(date +%F).log | tail -n 1
 The script writes one log file per day to `~/.claude/logs/`, for the syncs of the hook as well as for your own.
 Each sync deletes the logs that are older than seven days.
 
-These are the lines you may find besides `Sync started` and `Sync complete`:
+These lines can need an action from you, and xref:reference/files.adoc#log[Log messages] lists all others:
 
 [cols="2,3"]
 |===
@@ -162,19 +162,9 @@ These are the lines you may find besides `Sync started` and `Sync complete`:
 |The vault folder does not exist, and the sync stopped before it began.
 This line stands alone, without `Sync started`.
 
-|`Activation: 2 memories activation-tracked`
-|These memories got a higher counter and today's date.
-
 |`Staleness: 1 flagged (0 age, 1 project-inactive)`
 |These memories are now `questioned`.
 Decide about them with xref:use/triage.adoc[`/memory:triage`].
-
-|`Synced 2 files`
-|The number of copied memories.
-
-|`No changed files, housekeeping only`
-|There was nothing to copy.
-The other steps still ran.
 
 |`Skipping <file>: could not parse`
 |The file has no readable front matter and was not copied.
@@ -183,6 +173,7 @@ If the cause is a syntax error, a line with `Malformed YAML` shows the place.
 |`Could not acquire lock, skipping`
 |Another sync was running, and this one stopped.
 Try again after a minute.
+If the line comes back, the sync may not be allowed to write to the vault, see xref:use/troubleshooting.adoc#every-sync-says-could-not-acquire-lock-skipping[Troubleshooting].
 
 |`Phase <name> failed: <error>`
 |One step failed, and the others still ran.
