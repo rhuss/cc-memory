@@ -75,7 +75,7 @@ This counts the whole project as used, whether or not Claude opened a particular
 Memories already marked as questioned are left out.
 . *Tag the kind of work.*
 If the script can tell what kind of work you did, such as debugging or writing, it adds that word to the same memories.
-Without such a clue, which is common, it skips this step.
+It needs a list of the skills you used for that, and without one it skips this step.
 . *Question old memories.*
 A memory that was neither confirmed nor used for a long time gets the status `questioned`.
 . *Question quiet projects.*
