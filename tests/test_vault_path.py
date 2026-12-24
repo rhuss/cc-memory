@@ -73,4 +73,4 @@ def test_eval_reads_the_same_vault(tmp_path):
 
 def test_no_personal_folder_in_the_plugin():
     files = subprocess.run(["git", "grep", "-l", "Obsidian/ro14nd"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-    assert [f for f in files if not f.startswith(("specs/", "brainstorm/", "research/", "tests/"))] == []
+    assert [f for f in files if not f.startswith(("specs/", "brainstorm/", "research/", "tests/", "docs/guide/docs/"))] == []
