@@ -1,0 +1,11 @@
+# Pinned sources and change requests (the baseline). Written by tools/guide/fetch.py.
+captured: '2026-12-24'
+sources:
+- id: cc-memory
+  repo: rhuss/cc-memory
+  ref: HEAD
+  commit: b64f74cb294834b36e964a469ab0da36eb08ad7f
+- id: marketplace
+  repo: rhuss/cc-rhuss-marketplace
+  ref: HEAD
+  commit: 7a005d29b6d57dc78d91def55c4733b739c01046

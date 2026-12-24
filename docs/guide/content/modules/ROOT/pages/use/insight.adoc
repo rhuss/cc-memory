@@ -1,0 +1,6 @@
+= File an insight
+:guide-no-sources:
+
+// STUB
+
+This page is not written yet.

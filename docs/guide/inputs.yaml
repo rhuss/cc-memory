@@ -1,0 +1,2 @@
+# Input register: references only, raw inputs are never copied here. This guide has none.
+inputs: []

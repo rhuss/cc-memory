@@ -1,0 +1,6 @@
+= Shape the memory vault
+:guide-no-sources:
+
+// STUB
+
+This page is not written yet.

@@ -1,0 +1,53 @@
+# Guide project configuration (cc-guide schema 1).
+# Written by /guide:create; run `uv run tools/guide/guidecfg.py validate` after a change.
+schema: 1
+
+title: "The cc-memory guide"
+format: "antora"
+
+# Two readers: developers who set the plugin up and use it, and experienced users
+# who adapt configuration, vault, and evaluation.
+personas:
+  - id: use
+    title: Developer
+    start: use/index
+  - id: adapt
+    title: Experienced user
+    start: adapt/index
+
+sections:
+  - id: overview
+    title: Overview
+    voice: reasoning
+  - id: use
+    title: Use cc-memory
+    voice: tutorial
+  - id: adapt
+    title: Adapt cc-memory
+    voice: technical
+  - id: reference
+    title: Reference
+    voice: reference
+
+rigor: standard
+
+internal:
+  enabled: false
+  confidential_terms: []
+  confidential_patterns: []
+
+clusters: {}
+
+validate:
+  extra_queries: []
+
+drift:
+  schedule: "off"
+
+upstream:
+  target: github
+
+branding:
+  wordmark: The cc-memory guide
+  theme: neutral
+  footer: none

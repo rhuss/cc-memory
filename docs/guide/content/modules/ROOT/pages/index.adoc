@@ -1,0 +1,8 @@
+= The cc-memory guide
+:guide-no-sources:
+
+// STUB
+
+include::partial$baseline-note.adoc[]
+
+This page is not written yet.
