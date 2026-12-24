@@ -198,6 +198,7 @@ Correct step 2, and run `/memory:sync` in a new session.
 The sync then leaves the old line, so delete that `Knowledge` section by hand, see xref:use/distill.adoc#later[Later runs].
 
 If `~/notes` already had a `Claude-Memory` folder in step 1, a sync has written there before the move.
+First look where the old folder is: if `~/claude-vault` is already a link to `~/notes`, replace it in the next commands with the folder it pointed to before, or you would move the new folder away.
 Copy your concepts and insights to it, and move the old folder out of the way:
 
 [source,bash]
@@ -206,6 +207,5 @@ cp -Rn ~/claude-vault/Claude-Memory/concepts ~/claude-vault/Claude-Memory/insigh
 mv ~/claude-vault/Claude-Memory ~/Claude-Memory-old
 ----
 
-If `~/claude-vault` is already a link to `~/notes`, write the folder it pointed to before instead.
 Continue with step 2, but run `/memory:sync --force` in step 3.
 Keep the old folder, because it can hold the last copies of deleted memories and your git history.
