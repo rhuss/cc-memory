@@ -5,3 +5,7 @@ rules:
     require:
       - 'MEMORY\.md'
       - 'SessionEnd'
+  - glob: "content/modules/ROOT/pages/overview/memory-lifecycle.adoc"
+    require:
+      - 'last-validated'
+      - 'project-inactive'
