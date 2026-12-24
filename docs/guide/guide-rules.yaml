@@ -25,3 +25,8 @@ rules:
       - '^Check:'
       - '--force'
       - 'memory-sync-'
+  - glob: "content/modules/ROOT/pages/use/triage.adoc"
+    require:
+      - 'Skip remaining'
+      - '^\[CAUTION\]'
+      - 'time-sensitive|time sensitive'

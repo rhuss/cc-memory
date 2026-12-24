@@ -1,6 +1,204 @@
 = Triage questioned memories
-:guide-no-sources:
 
-// STUB
+// Sources:
+// cc-memory:memory/skills/triage/SKILL.md:16-42,44-58,60-107,109-154,156-162,172-197
+// url:https://code.claude.com/docs/en/memory
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:313-355,395-431,509-528,610-641,648-659,666-735,742-770,780-841
 
-This page is not written yet.
+When a memory may be out of date, the sync marks it as `questioned` and leaves the decision to you.
+These memories add up over time, and Claude can still use them although nobody knows whether they are true.
+`/memory:triage` goes through the list with you: it confirms the ones that look like lasting rules, and asks you about the rest.
+
+xref:overview/memory-lifecycle.adoc[The life cycle of a memory] explains when and why a memory is marked.
+
+== See what is waiting
+
+Look at the list before you start, so that you know how many decisions to expect.
+This command only reads your files:
+
+[source,bash]
+----
+grep -r --include='*.md' '^questioned-reason:' ~/.claude/projects/*/memory
+----
+
+It prints one line per questioned memory, with the project, the file, and the reason:
+
+[source,text]
+----
+/home/dev/.claude/projects/-home-dev-code-infra-scripts/memory/feedback_plan-before-apply.md:questioned-reason: project-inactive
+/home/dev/.claude/projects/-home-dev-code-shop-api/memory/feedback_read-migrations-first.md:questioned-reason: age
+/home/dev/.claude/projects/-home-dev-code-shop-api/memory/project_payment-provider-switch.md:questioned-reason: age
+----
+
+If it prints nothing, there is nothing to triage.
+
+The index `MOC-Claude-Memory.md` in the vault marks these memories too, for example with `[questioned: age]`.
+It is easier to read because it shows the descriptions, but it also lists memories you have already deleted.
+
+== What Claude decides without you
+
+The triage has two passes, and the first one asks nothing.
+It confirms a memory when all three conditions are true:
+
+* The type is `feedback`: a correction you gave Claude, or an approach you confirmed.
+* The reason is `age`.
+* The text below the front matter contains no time-sensitive expression from a fixed list.
+
+The list has three groups, and upper and lower case make no difference:
+
+[cols="1,3"]
+|===
+|Group |Expressions
+
+|Versions
+|`v1` to `v5`, `1.x`, `2.x`, `3.x`, `.0.`
+
+|Years
+|`2024` to `2027`
+
+|Phrases
+|"current sprint", "after the migration", "before the release", "this quarter", "next month", "temporary", "until we", "for now"
+|===
+
+The idea is that a rule such as "Check the newest file in `migrations/` before you add a migration" does not expire.
+The list knows only these expressions, though.
+"Leave the checkout alone until the release in June" contains none of them, so this memory is confirmed without a question, even in July.
+The opposite mistake is harmless: a text with the address `10.0.0.5` contains `.0.`, and you get a question you did not need.
+
+Everything else goes to the second pass, where you decide.
+That includes every memory of another type, and feedback with another reason, such as `project-inactive`.
+
+== Run the triage
+
+. In any Claude Code session, run:
++
+[source,text]
+----
+/memory:triage
+----
++
+It covers the memories of all projects.
+
+. Read the list under "Auto-Resolved".
+It names every memory the first pass has confirmed, with its description.
+If one of them is no longer true, correct or delete its file yourself, because the triage does not ask about it.
+
+. Answer the questions of the second pass.
+Claude goes project by project and asks about one memory at a time.
+Each question shows the project, the name, the description, the reason, and the first line of the text.
+
+. Read the report at the end.
+"Remaining" counts the memories you left undecided.
+"Skipped" means something else: these files disappeared while the triage was running.
+
+Before the report, Claude runs a sync, so you do not have to start one.
+If that sync fails, your decisions are still saved in the memories.
+
+Check: no memory is waiting any more.
+
+[source,bash]
+----
+grep -r --include='*.md' '^questioned-reason:' ~/.claude/projects/*/memory
+----
+// expect: lines == 0
+
+If you stopped early, the memories you left are still listed.
+The sync at the end can also mark a memory that was not on the list before.
+
+== The four choices
+
+[cols="1,2,2"]
+|===
+|Choice |What happens to the file |What comes next
+
+|*Keep*
+|`status` becomes `active`, `questioned-reason` is removed, and `last-validated` gets today's date.
+The text stays as it is.
+|The next memory
+
+|*Delete*
+|The file is removed.
+|The next memory
+
+|*Show*
+|Nothing.
+Claude displays the whole text.
+|The same question again, now only with *Keep* and *Delete*
+
+|*Skip remaining*
+|Nothing, for this memory and all that follow.
+|The sync and the report
+|===
+
+You cannot skip a single memory.
+If you are unsure about one, look into your code or open the memory file before you answer.
+You can also choose *Skip remaining* and run the triage again later, because undecided memories stay on the list.
+
+*Keep* says "this is still true", and the sync will not question the memory again for a while.
+Do not choose it only to get rid of the question.
+If only a part of a memory is wrong, choose *Keep* and then correct the text in the file.
+
+[CAUTION]
+====
+*Delete* removes the memory file immediately, and the triage has no undo.
+Only the copy in the vault is left, with the text of the last sync.
+If you changed the memory after that, the change is lost.
+====
+
+== Example: keep a project memory
+
+In `shop-api`, a memory says that payments move to a new provider in spring.
+Nobody has confirmed it since August, so a sync has marked it:
+
+[source,markdown]
+----
+---
+name: payment-provider-switch
+description: Payments move to the new provider in spring
+metadata:
+  type: project
+last-validated: 2026-08-26
+referenced-count: 1
+last-referenced: '2026-11-23'
+status: questioned
+questioned-reason: age
+---
+
+The old provider stays active until the switch.
+----
+
+Its type is `project`, so the first pass leaves it alone and Claude asks you.
+It is December, and the switch is still planned for spring, so you choose *Keep*.
+After the triage and its sync, the file looks like this:
+
+[source,markdown]
+----
+---
+name: payment-provider-switch
+description: Payments move to the new provider in spring
+metadata:
+  type: project
+last-validated: 2026-12-24
+referenced-count: 2
+last-referenced: '2026-12-24'
+status: active
+---
+
+The old provider stays active until the switch.
+----
+
+*Keep* changed `status`, `questioned-reason`, and `last-validated`.
+The other two fields come from the sync, which counts the change as use of the project.
+
+Once the switch is done, the memory is wrong, and *Delete* is the right answer.
+
+== Clean up after a deletion
+
+The triage removes only the memory file itself.
+Two traces stay behind:
+
+* The line in `MEMORY.md`, which is in the memory folder of the same project.
+It now points to a missing file, so delete the line by hand.
+* The copy in the vault and its entry in the index, which still says `questioned`.
+You can keep the copy to look the memory up later.
+If you do not want it, xref:use/sync.adoc[Sync your memories] shows how to remove it under "Copies of deleted memories".
