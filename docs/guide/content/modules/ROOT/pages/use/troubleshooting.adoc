@@ -10,7 +10,7 @@
 // cc-memory:memory/skills/insight/SKILL.md:56-93
 // cc-memory:memory/knowledge/config.yaml:4-6
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,53-91,101-124,176-230,237-245,282-308,395-431,438-559
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:572-592,666-678,780-899,906-935,954-1049,1056-1082
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:143-145,572-592,666-678,780-899,906-935,954-1049,1056-1082
 // cc-memory:memory/scripts/eval-memory.py:223-287,294-295,303-360,472-598,1057-1062,1181-1216,1282-1364,1390-1403,1463-1485,1548-1563,2193
 // url:https://code.claude.com/docs/en/hooks
 // url:https://code.claude.com/docs/en/memory
@@ -30,17 +30,18 @@ tail -n 20 ~/.claude/logs/memory-sync-$(date +%F).log
 
 The commands on this page use the default vault `~/claude-vault`.
 If you chose another folder, change the path.
+If there is no log file for today, no sync ran today, or it ended before it wrote anything.
 xref:use/sync.adoc#read-the-log[Read the log] explains the lines that are not covered here.
 
-== No sync runs at the end of a session
+== The SessionEnd hook does not run
 
-The log has no line from the time when you left Claude Code.
+No sync runs at the end of a session: the log has no line from the time when you left Claude Code, or there is no log file for today.
 
 . In a session, run `/memory:sync`.
 Claude checks whether the hook is registered with the path of the installed version, and offers to renew it.
 This also helps after an update, because each version of the plugin is in its own folder.
 
-. If Claude reports no problem with the hook, run the registered command yourself in a terminal:
+. If Claude reports no problem with the hook, ask Claude to run the registered command in the session, where it gets the same variables as the hook:
 +
 [source,bash]
 ----
@@ -50,21 +51,22 @@ bash -c "$(jq -r '.hooks.SessionEnd[]?.hooks[]?.command // empty' ~/.claude/sett
 +
 An error such as `uv: command not found` or `Failed to spawn` names the cause.
 No output is normal.
+The log then has a new `Sync started` line, unless one of the two variables in the next step is set.
 
-. If that works too, look for a switch that turns the hook or the script off:
+. Look for a switch that turns the hook or the script off, also in the session:
 +
 [source,bash]
 ----
 env | grep -E 'CLAUDE_CODE_(SIMPLE|SAFE_MODE)'
-grep -E 'disableAllHooks|CLAUDE_CODE_(SIMPLE|SAFE_MODE)' ~/.claude/settings.json
+grep -s disableAllHooks ~/.claude/settings.json .claude/settings.json .claude/settings.local.json
 ----
 +
+With one of the variables set to `1`, the script ends at once and writes nothing to the log.
 With `disableAllHooks` set to `true`, Claude Code does not run your hooks.
-With one of the two variables set to `1`, the script ends at once and writes nothing to the log.
-The settings files in the `.claude` folder of your project can contain the same entries.
 
 Check: leave Claude Code and run this command.
-The time in the line has to be the time when you left, an earlier one comes from another sync.
+The time in the line has to be the time when you left.
+An earlier time comes from another sync.
 
 [source,bash]
 ----
@@ -86,10 +88,14 @@ jq '.hooks.SessionEnd[]?.hooks[]?
 ----
 // expect: contains "60"
 
-If it prints `null`, add the line `"timeout": 60` to the entry, as shown in xref:use/install.adoc#registration[What the registration changes].
+* `null`: add the line `"timeout": 60` to the entry, as shown in xref:use/install.adoc#registration[What the registration changes].
+The line before it needs a comma at its end, or `settings.json` becomes unreadable.
 `/memory:sync` does not notice a missing timeout, because it compares only the command.
+* No output: no hook is registered, see the first section.
+* `60`: the missing timeout is not the cause.
+Run `/memory:sync` and look whether the log stops at the same place.
 
-Then run `/memory:sync`.
+After a change, run `/memory:sync`.
 It also copies what the interrupted sync left out.
 If the log says `Could not acquire lock`, wait a minute and try again.
 
@@ -107,24 +113,29 @@ Wait another minute, and the next sync removes the empty folder.
 . If there is no such folder, look whether you may write to the vault.
 `ls -ld ~/claude-vault/Claude-Memory` shows the owner and the permissions.
 
-== The log says "Phase sync failed" or "Phase staleness failed"
+== The log says "Phase ... failed"
 
-One file that the script cannot read can stop the copying for all projects.
-Either you have no permission to read it, or it is not saved as UTF-8.
-In the second case the log does not name the file.
+The text after `failed:` is the error of the script.
+One file that it cannot read or write can stop the copying for all projects.
 
-Check: this command finds no file.
+* If the message contains a path, look at the permissions of this file with `ls -l`.
+You need to be able to read your memories, and to read and write the files in the vault.
+* If it contains `codec can't decode`, a file is not saved as UTF-8, and the message does not name it.
+The command below finds it.
+Open the file in an editor and save it as UTF-8.
+* With any other message, look for an unusual value in the front matter of a memory or concept, such as a number in `superseded-by`.
+
+Check: every file can be read as UTF-8.
 
 [source,bash]
 ----
-find ~/.claude/projects/*/memory -name '*.md' | while read -r file; do
+find ~/.claude/projects/*/memory ~/claude-vault/Claude-Memory -name '*.md' | while read -r file; do
   iconv -f UTF-8 -t UTF-8 "$file" > /dev/null 2>&1 || echo "$file"
 done
 ----
 // expect: lines == 0
 
-If it prints one, make the file readable with `chmod u+r`, or open it in an editor and save it as UTF-8.
-Then run `/memory:sync`.
+This does not cover the other two causes, so run `/memory:sync` and look at the log again.
 
 == ERROR: Obsidian vault not found at ...
 
@@ -143,28 +154,39 @@ Write `~/notes` or the full path.
 
 xref:use/install.adoc#vault[Choose the vault folder] shows how to create the folder or the link.
 
-== The hook cannot be registered
+Check: after `/memory:sync` in a new session, the last line has the current time and no error.
 
-The script that registers the hook stops with one of these errors, and `settings.json` stays as it was:
+[source,bash]
+----
+tail -n 1 ~/.claude/logs/memory-sync-$(date +%F).log
+----
+// expect: contains "Sync complete: all phases ok"
 
-* `settings.json not found`: the file does not exist.
-* `settings.json is not readable as JSON; it was not changed`: the file has a syntax error, or `jq` is not installed.
+== ERROR: settings.json not found, or not readable as JSON
+
+The script could not register the hook, and `settings.json` stays as it was.
+With `not found`, the file does not exist.
+With `not readable as JSON`, it has a syntax error, or `jq` is not installed.
 `jq . ~/.claude/settings.json` tells you which.
-
 xref:use/install.adoc#if-the-registration-fails[If the registration fails] has the next steps.
 
 Do not copy `settings.json.before-cc-memory` over your settings.
 It is the state before the hook was last changed, so you would lose all later settings.
 
+Check: after `/memory:sync`, the hook is registered.
+
+[source,bash]
+----
+jq '.hooks.SessionEnd' ~/.claude/settings.json
+----
+// expect: contains "sync-memory-to-obsidian.py"
+
 == `make check-hook` warns "Script not found"
 
 This command exists only in a clone of the cc-memory repository.
 It prints the warning even when the hook is right, because it takes the whole command, including `uv run`, for a file name.
-Run `ls` with the path after `uv run`.
-If the file exists, ignore the warning.
-
-If the check says `MISSING`, it recommends `make install`.
-Follow that only if you xref:use/install.adoc#from-source[installed from source], and use `/memory:sync` otherwise.
+If `ls` finds the path after `uv run`, ignore the warning.
+If the check says `MISSING`, run `make install` only if you xref:use/install.adoc#from-source[installed from source], and `/memory:sync` otherwise.
 
 == Claude does not seem to know a memory
 
@@ -175,18 +197,22 @@ Claude opens a memory when it needs it, and the index tells it what there is.
 
 . Find out which project has the memory, here with `ls ~/.claude/projects/*/memory/package-manager.md`.
 Claude Code loads only the index of the current project.
-The folder is named after the path of the repository, with `-` for `/` and `.`, so a repository that you moved gets a new one.
+The folder is named after the path of the repository, with `-` for `/`, `.`, and other special characters, so a repository that you moved gets a new one.
 In that case, copy the memories you miss from the old folder, and add their lines to the new index.
 
-. Look for memories without a line in the index:
+. Look for memories without a line in the index.
+The command does not cover subfolders of a memory folder.
++
+Check: every memory is in its index.
 +
 [source,bash]
 ----
 for file in ~/.claude/projects/*/memory/*.md; do
   [ "$(basename "$file")" = MEMORY.md ] ||
-    grep -qsF "$(basename "$file")" "$(dirname "$file")/MEMORY.md" || echo "$file"
+    grep -qsF "($(basename "$file"))" "$(dirname "$file")/MEMORY.md" || echo "$file"
 done
 ----
+// expect: lines == 0
 +
 Add a missing line above the heading `## Knowledge`.
 The sync can remove everything else between this heading and the end of the file, also lines of your memories.
@@ -198,12 +224,24 @@ If the index is longer, shorten it.
 
 == A memory is missing in the vault
 
-If the log has a `Skipping` line for the file, the script cannot read its front matter, the block of fields at the top.
+. Run `/memory:sync --force`.
+It copies every memory, also one with an old file date that a normal sync can pass over, and overwrites changes you made in the copies.
+It also repeats the `Skipping` lines in the log, which otherwise appear only once.
+
+. If the log has such a line for the file, the script cannot read its front matter, the block of fields at the top.
 A colon followed by a space in `description` is enough, so put such a text in quotes.
 xref:use/sync.adoc#files-without-front-matter[Files without front matter] shows a correct file.
 
-If no memory of a project arrives, look for `autoMemoryDirectory` in your settings and for the variable `CLAUDE_CONFIG_DIR`.
+. If no memory of the project arrives, look for `autoMemoryDirectory` in your settings and for the variable `CLAUDE_CONFIG_DIR`.
 With either of them, Claude Code can store memories in another place, but the sync reads only `~/.claude/projects/`.
+
+Check: the vault has the memory, here `package-manager.md` of `shop-api`.
+
+[source,bash]
+----
+ls ~/claude-vault/Claude-Memory/shop-api/
+----
+// expect: contains "package-manager.md"
 
 == A project has no Knowledge section
 
@@ -245,24 +283,30 @@ grep -l '^## Knowledge' ~/.claude/projects/*/memory/MEMORY.md
 == Your notes end up in two vault folders
 
 `OBSIDIAN_VAULT` can have a different value from session to session, for example when a project sets its own, and the hook gets the value of the session that ends.
-With `--output-dir`, the script prints the folder it would use and does nothing else:
+With `--output-dir`, the script prints the folder it would use and does nothing else.
 
+. Ask Claude to run this command in a session of each project concerned:
++
 [source,bash]
 ----
 bash -c "$(jq -r '.hooks.SessionEnd[]?.hooks[]?.command // empty' ~/.claude/settings.json |
-  grep sync-memory-to-obsidian) --output-dir"
+  grep sync-memory-to-obsidian | sed 's/$/ --output-dir/')"
 ----
-
-. Ask Claude to run this command in a session of each project concerned.
-
-. If the answers differ, set `OBSIDIAN_VAULT` only in the `env` block of `~/.claude/settings.json`.
-Remove it from the settings of single projects, because they take precedence.
-Then repeat the first step in new sessions.
 +
-A terminal does not read this block.
-If you start the script or the evaluation there, set the same value in your shell profile.
+No output means that no hook is registered.
 
-. Copy the concepts and insights from the folder you give up, here `~/notes`, because they exist nowhere else:
+. If the answers differ, make sure that they are not one folder with two names, because `~/claude-vault` can be a link.
+If `[ ~/notes/Claude-Memory -ef ~/claude-vault/Claude-Memory ] && echo same` prints `same`, there is nothing to repair, so stop here and delete nothing.
+The second folder is `~/notes` in this example.
+
+. Set `OBSIDIAN_VAULT` only in the `env` block of `~/.claude/settings.json`.
+Remove it from the settings of single projects, because they take precedence.
+A terminal does not read this block.
+If you start the evaluation there, set the same value in your shell profile.
++
+Check: in new sessions of all projects, the command from step 1 prints the same folder.
+
+. Copy the concepts and insights from the folder you give up, because the sync does not create them:
 +
 [source,bash]
 ----
@@ -270,35 +314,74 @@ cp -Rn ~/notes/Claude-Memory/concepts ~/notes/Claude-Memory/insights ~/claude-va
 ----
 +
 The `n` keeps files that already exist in the new folder.
-If a concept is in both, compare the two versions yourself.
+`No such file or directory` means that the old vault has no concepts or no insights.
 
 . Run `/memory:sync --force`, which copies all memories and writes the index of the vault again.
 
-When you have compared the two, you can delete the old `Claude-Memory`, but never the folder around it if it holds your own notes.
+. The old folder can also hold the last copies of memories that were deleted.
+List what is only there, and the concepts and insights that differ:
++
+[source,bash]
+----
+diff -rq ~/notes/Claude-Memory ~/claude-vault/Claude-Memory |
+  grep -E "^Only in $HOME/notes|^Files .*/(concepts|insights)/"
+----
++
+Copy what you want to keep.
+
+The list does not show memories that are in both folders with different text, so keep the old `Claude-Memory` if you are not sure.
+If you delete it, never delete the folder around it if that holds your own notes.
 
 == A deleted memory is still in the vault
 
 This is normal, because the sync never deletes a copy.
-xref:use/sync.adoc#copies-of-deleted-memories[Copies of deleted memories] shows how to remove it.
+The copy may be the only one left, so read it before you remove it as shown in xref:use/sync.adoc#copies-of-deleted-memories[Copies of deleted memories].
+
+== Memories of a project are gone after an evaluation
+
+During a test, the xref:adapt/evaluation.adoc[evaluation] renames the `memory` folder of the tested project to `memory.disabled`.
+If the evaluation is killed, the folder keeps this name.
+
+[CAUTION]
+====
+Do not start another evaluation before you have a copy of `memory.disabled`.
+If Claude Code has created a new `memory` folder in the meantime, the next evaluation can delete `memory.disabled` with your memories.
+====
+
+. Look for such folders with `ls -d ~/.claude/projects/*/memory.disabled`.
+An error means that there is none.
+
+. Copy each one to a new folder, here for `shop-api`:
++
+[source,bash]
+----
+cp -R ~/.claude/projects/-home-dev-code-shop-api/memory.disabled ~/shop-api-memories
+----
+
+. Bring back the memories that are missing.
+Files that are already in `memory` stay as they are:
++
+[source,bash]
+----
+mkdir -p ~/.claude/projects/-home-dev-code-shop-api/memory
+cp -Rn ~/shop-api-memories/. ~/.claude/projects/-home-dev-code-shop-api/memory/
+----
+
+. If `memory` already had a `MEMORY.md`, add the missing lines from the old one.
+
+Keep your copy until everything is back.
+If `memory.disabled` is already gone, the vault still has the copies from the last sync.
 
 == The evaluation shows "no-difference" everywhere
 
-The xref:adapt/evaluation.adoc[evaluation] asks Claude the same questions without memories (`None`), with memories (`Project`), and with trigger words for concepts as well (`Concept`).
-Look at these three columns for `kraken-variable`, `pineapple`, and `kelvin`:
+The evaluation asks Claude the same questions without memories (`None`), with memories (`Project`), and with trigger words for concepts as well (`Concept`).
+If an earlier evaluation was interrupted, read the section above first.
+Then look at these three columns for `kraken-variable`, `pineapple`, and `kelvin`:
 
 * *`fail` everywhere:* Claude did not use the test memories.
 Run `/memory` and look whether auto memory is on.
 Start the evaluation in a terminal, not through Claude, because auto memory can be off in a session that another session started, and you cannot turn it on there.
 * *`pass` everywhere:* Claude gave the expected answer without memories too.
-Repeat the evaluation with `--recreate-fixture`, which builds its test project again.
+Look for the same rules in your own `~/.claude/CLAUDE.md`, or repeat the evaluation with `--recreate-fixture`, which builds its test project again.
 * *`fail`, `pass`, `pass`:* the memories work.
 Only the last comparison says `no-difference`, because the trigger words had nothing left to improve.
-
-[CAUTION]
-====
-During a test, the evaluation renames the `memory` folder of the tested project to `memory.disabled`.
-If it is killed, the next evaluation restores the folder, unless a new `memory` folder exists by then.
-In that case it can delete `memory.disabled` with your memories.
-After an interrupted evaluation, run `ls -d ~/.claude/projects/*/memory.disabled` and copy what you find to another place before you start the next one.
-Then bring back the memories that are missing in `memory`.
-====
