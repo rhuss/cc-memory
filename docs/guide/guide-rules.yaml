@@ -72,3 +72,9 @@ rules:
       - 'STALENESS_VALIDATION_DAYS'
       - 'PROJECT_INACTIVITY_DAYS'
       - '^Check:'
+  - glob: "content/modules/ROOT/pages/adapt/vault.adoc"
+    require:
+      - '^Check:'
+      - '\brg\b'
+      - 'git '
+      - 'Obsidian'

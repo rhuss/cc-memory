@@ -1,6 +1,199 @@
 = Shape the memory vault
-:guide-no-sources:
 
-// STUB
+// Sources:
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:237-245,282-306,313-355,362-388,395-431,438-452,507-548,780-899
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:906-920,954-1025,1032-1049,1073-1105
+// cc-memory:memory/skills/distill/SKILL.md:176-223,285-328,387-392
+// cc-memory:memory/skills/insight/SKILL.md:83-103
+// cc-memory:memory/skills/triage/SKILL.md:141-162
+// url:https://code.claude.com/docs/en/memory
+// url:https://obsidian.md/help/data-storage
+// url:https://obsidian.md/help/vault
+// url:https://obsidian.md/help/properties
+// url:https://obsidian.md/help/links
+// url:https://obsidian.md/help/plugins/graph
+// url:https://obsidian.md/help/plugins/search
+// url:https://obsidian.md/help/bases
+// url:https://obsidian.md/help/bases/syntax
+// url:https://obsidian.md/help/bases/functions
+// url:https://obsidian.md/help/bases/views
 
-This page is not written yet.
+The vault is the folder where cc-memory collects your notes from all projects.
+It holds copies of your memories, which the xref:use/sync.adoc[sync] overwrites, and concepts and insights, which exist nowhere else.
+The commands on this page use the default folder `~/claude-vault/Claude-Memory`.
+
+== What you may edit
+
+This is a vault with two projects, one concept, and one insight:
+
+[source,text]
+----
+Claude-Memory
+├── .last-distill
+├── .last-sync
+├── MOC-Claude-Memory.md
+├── concepts
+│   └── look-before-you-change.md
+├── infra-scripts
+│   └── feedback_plan-before-apply.md
+├── insights
+│   └── insight-cleanup-searches-for-leftovers.md
+└── shop-api
+    └── feedback_read-migrations-first.md
+----
+
+* *Project folders* hold copies.
+Do not edit them, edit the memory in `~/.claude/projects/<project>/memory/` instead.
+Only when you deleted the memory is the copy the last version, and the sync leaves it alone.
+* *`concepts`* holds originals that you may edit.
+Keep `name`, the heading `## Membership`, and the paths in backticks below it, because the sync needs them.
+`/memory:distill` updates concepts later and xref:use/distill.adoc#later[deletes weak ones].
+* *`insights`* holds originals that you may edit, and cc-memory does not overwrite them.
+* *`MOC-Claude-Memory.md`* is the index, which the sync writes anew whenever it copies a memory.
+* *`.last-sync` and `.last-distill`* record the last copying and the last distillation with their file dates, so leave them alone.
+
+Keep notes of your own outside `Claude-Memory`, because the index lists every folder in it like a project.
+
+== Search without Obsidian
+
+Any editor opens the notes, and the index `MOC-Claude-Memory.md` lists them with their descriptions.
+To search them, use a tool such as https://github.com/BurntSushi/ripgrep[ripgrep] (`rg`):
+
+[source,bash]
+----
+rg -i migration ~/claude-vault/Claude-Memory                       # a word, in all projects
+rg -l '^status: questioned' ~/claude-vault/Claude-Memory           # questioned memories
+rg -l '^memory-type: feedback' ~/claude-vault/Claude-Memory        # all feedback memories
+rg -l '`shop-api/' ~/claude-vault/Claude-Memory/concepts           # concepts that shop-api is part of
+----
+
+A memory that was `questioned` when you deleted it still turns up, until you xref:use/triage.adoc#clean-up-after-a-deletion[delete its copy].
+
+== Keep a history with git
+
+cc-memory keeps no older versions of a concept.
+With git you can see what a distillation did to your concepts, and take it back.
+
+[CAUTION]
+====
+The vault contains what Claude noted about you and your work in all projects.
+Keep the repository on your machine, or push it only to a private one.
+If your vault is in a notes folder that already is a git repository, add `Claude-Memory/` to the `.gitignore` there first.
+That does not remove memories you already committed there.
+====
+
+. Create a repository for `Claude-Memory` alone.
+The `.last-` files stay out, because git does not store their dates:
++
+[source,bash]
+----
+cd ~/claude-vault/Claude-Memory
+git init
+echo '.last-*' >> .gitignore
+git add -A && git commit -m "Memory vault"
+----
++
+Check: everything is committed.
++
+[source,bash]
+----
+git -C ~/claude-vault/Claude-Memory status --short
+----
+// expect: exit 0 and lines == 0
+. Before each `/memory:distill`, commit again with the last line of step 1.
+Afterwards, `git diff concepts` in the same folder shows what changed in your concepts.
+. If a concept was better before or is gone, bring back the committed version.
+This discards all later changes to the file:
++
+[source,bash]
+----
+git -C ~/claude-vault/Claude-Memory restore concepts/look-before-you-change.md
+----
+
+For the memories themselves, you still need the xref:use/distill.adoc#save-your-memories-first[backup before a distillation].
+
+== Use Obsidian
+
+In Obsidian, choose *Open folder as vault* and select `~/claude-vault`.
+If `Claude-Memory` is in an Obsidian vault you already have, open that one, because Obsidian advises against a vault within a vault.
+
+* *Properties:* the front matter appears as fields at the top of a note, and the search understands it, for example `[status:questioned]`.
+* *Links:* names in double square brackets, as in the index, lead to the note.
+* *Graph:* the command *Graph view: Open graph view* shows notes as circles and links as lines.
+The index links to every memory, so hide it with `-file:MOC-Claude-Memory` in *Search files*.
+The memories of a concept are not connected to it, because the concept names them as paths and not as links.
+
+A _base_ shows notes as a table, here the questioned memories.
+You need Obsidian 1.9 or later, and create the file yourself as `~/claude-vault/Claude-Memory/Questioned.base`:
+
+[source,yaml]
+----
+filters:
+  and:
+    - file.hasTag("claude-memory")
+    - 'status == "questioned"'
+views:
+  - type: table
+    name: "Questioned memories"
+    order:
+      - file.name
+      - note.project
+      - note.description
+----
+
+Open it, and add `questioned-reason` and `last-validated` in the *Properties* menu above the table.
+Do not change the status there, because that changes only the copy.
+Decide with xref:use/triage.adoc[`/memory:triage`].
+
+== Links to your own notes
+
+This concerns you only if the vault has a folder `01-Projects` or `04-Zettelkasten/permanent`.
+The sync then looks in each memory for the file names of the notes in these folders, without `.md`.
+In the copy, it turns the first match of each name into a link and lists the links at the end, under "Related".
+It also matches inside words and addresses.
+With a note `migration.md`, "the newest file in migrations/" becomes `+the newest file in [[migration]]s/+`.
+No setting turns this off, but you can avoid such a link:
+
+. Give the note a longer name, or move it to a subfolder of `01-Projects`, where the sync does not look.
+. Run `/memory:sync --force`, which writes all copies again.
+
+Check: the link is gone.
+
+[source,bash]
+----
+grep -rF '[[migration]]' ~/claude-vault/Claude-Memory/shop-api
+----
+// expect: lines == 0
+
+== Move the vault
+
+If you only choose a new folder, your concepts, insights, and the copies of deleted memories stay behind.
+Move `Claude-Memory` as a whole instead, here from `~/claude-vault` to `~/notes`.
+
+. Leave all Claude Code sessions, so that no sync runs in the meantime, and move the folder before you change a setting:
++
+[source,bash]
+----
+if [ -d ~/notes ] && [ ! -e ~/notes/Claude-Memory ]; then
+  mv ~/claude-vault/Claude-Memory ~/notes/
+else
+  echo "Nothing moved: ~/notes is missing or already has a Claude-Memory folder"
+fi
+----
++
+If both folders exist, see xref:use/troubleshooting.adoc#your-notes-end-up-in-two-vault-folders[Your notes end up in two vault folders].
+. Set `OBSIDIAN_VAULT` to `~/notes`, see xref:adapt/configuration.adoc#use-another-folder[Use another folder].
+If `~/claude-vault` is a link and you do not use the variable, let the link point to `~/notes` instead: remove it with `rm ~/claude-vault` and xref:use/install.adoc#a-link-to-a-folder-you-already-have[create it again].
+. Start a new session and run `/memory:sync`, which writes the new paths into the `Knowledge` sections of your projects.
+
+Check: the concepts and insights in the `Knowledge` sections are where the paths say.
+
+[source,bash]
+----
+grep -ho '(/[^)]*/Claude-Memory/[^)]*)' ~/.claude/projects/*/memory/MEMORY.md |
+  tr -d '()' | sort -u | while read -r file; do [ -e "$file" ] || echo "missing: $file"; done
+----
+// expect: lines == 0
+
+If files are missing, or `~/claude-vault/Claude-Memory` is back as a separate folder, the sync still uses the old place.
+Without concepts and insights, only the second sign tells you.
