@@ -1,6 +1,349 @@
 = Install cc-memory
-:guide-no-sources:
 
-// STUB
+// Sources:
+// cc-memory:README.md:136-166
+// cc-memory:CLAUDE.md:15-26,50-88
+// cc-memory:Makefile:3-4,10-24
+// cc-memory:memory/skills/sync/SKILL.md:17-63,65-72,79-84
+// cc-memory:memory/scripts/register-hook.sh:2-8,12-34
+// cc-memory:scripts/ensure-hook.sh:13-18,35
+// cc-memory:.claude-plugin/marketplace.json:2,10-19
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1-5,27-36,285-308,438-452
+// marketplace:.claude-plugin/marketplace.json:2,95-100
+// url:https://code.claude.com/docs/en/discover-plugins
+// url:https://code.claude.com/docs/en/plugins/cli-reference
+// url:https://code.claude.com/docs/en/plugins/loading
+// url:https://code.claude.com/docs/en/plugins-reference
+// url:https://code.claude.com/docs/en/hooks
+// url:https://code.claude.com/docs/en/settings-reference
+// url:https://code.claude.com/docs/en/memory
+// url:https://docs.astral.sh/uv/guides/scripts/
+// url:https://obsidian.md/help/vault
 
-This page is not written yet.
+At the end of this page, Claude Code syncs your memories to a folder of your choice every time a session ends.
+You install a plugin, choose the folder, and run one command that sets up the rest.
+
+This is what changes on your machine:
+
+* Claude Code stores the plugin below `~/.claude/plugins/` and notes it in your settings.
+* A new folder, the vault, holds copies of your memories.
+* `~/.claude/settings.json` gets one more entry, the hook that starts the sync.
+* Every sync writes a few fields into the front matter of your memories, see xref:overview/how-it-works.adoc[How cc-memory works].
+
+== What you need
+
+* Claude Code
+* https://docs.astral.sh/uv/[uv], which runs the sync script and gets the Python package it needs
+* https://jqlang.org/[jq], which checks and registers the hook
+
+Obsidian is optional, because the vault is a folder with Markdown files.
+https://github.com/BurntSushi/ripgrep[ripgrep] (`rg`) is only used by the optional instructions further down.
+
+Check: both tools print a version.
+
+[source,bash]
+----
+uv --version && jq --version
+----
+// expect: exit 0 and contains "uv" and contains "jq"
+
+== Install the plugin
+
+The plugin comes from a marketplace, a catalog that Claude Code reads plugins from.
+
+. Start Claude Code and add the marketplace:
++
+[source,text]
+----
+/plugin marketplace add rhuss/cc-rhuss-marketplace
+----
+
+. Install the plugin:
++
+[source,text]
+----
+/plugin install memory@cc-rhuss-marketplace
+----
++
+If Claude Code asks for a scope, choose the user scope.
+The sync covers all your projects, so the commands should be available in all of them too.
+
+. If Claude Code tells you to, run `/reload-plugins`.
+
+Check: in a terminal, this prints the folder of the installed plugin.
+
+[source,bash]
+----
+claude plugin list --json |
+  jq -r '.[] | select(.id == "memory@cc-rhuss-marketplace") | .installPath'
+----
+// expect: contains "cc-rhuss-marketplace/memory/"
+
+The path ends with `cache/cc-rhuss-marketplace/memory/<version>`.
+Each version has its own folder, which becomes important when you <<update,update the plugin>>.
+
+[#vault]
+== Choose the vault folder
+
+cc-memory writes to `~/claude-vault`, but it does not create this folder for you.
+Without it, the sync stops with an error.
+Pick *one* of these three ways.
+
+=== A new folder
+
+Take this one if you have no notes folder yet:
+
+[source,bash]
+----
+mkdir -p ~/claude-vault
+----
+
+=== A link to a folder you already have
+
+If you keep your notes in a folder such as `~/notes`, for example an Obsidian vault, let `~/claude-vault` point to it:
+
+[source,bash]
+----
+if [ -e ~/claude-vault ]; then
+  echo "~/claude-vault already exists, no link created"
+else
+  ln -s ~/notes ~/claude-vault
+fi
+----
+
+The test is there because `ln` puts the link inside `~/claude-vault` when this folder already exists.
+If you created the folder by mistake and it is still empty, remove it with `rmdir ~/claude-vault` and try again.
+
+Your own notes are safe: cc-memory writes only to the subfolder `Claude-Memory`.
+
+=== A variable
+
+You can also leave `~/claude-vault` alone and name your folder in `OBSIDIAN_VAULT`.
+Set the variable in the `env` block of `~/.claude/settings.json`, because Claude Code passes these values on to the hook as well:
+
+[source,json]
+----
+{
+  "env": {
+    "OBSIDIAN_VAULT": "~/notes"
+  }
+}
+----
+
+Add the block to what is already in the file.
+The folder has to exist here too.
+Your terminal does not know this variable, so replace `~/claude-vault` with your folder in the commands on this page.
+xref:adapt/configuration.adoc[Configure cc-memory] has the details and the other settings.
+
+=== Check the folder
+
+Check: the folder exists, whichever way you chose.
+
+[source,bash]
+----
+ls -d ~/claude-vault/
+----
+// expect: exit 0
+
+[#first-sync]
+== Run the first sync and register the hook
+
+Installing the plugin does not start any sync at the end of a session.
+That takes an entry in `~/.claude/settings.json`, and `/memory:sync` offers to add it.
+
+. In a Claude Code session, run:
++
+[source,text]
+----
+/memory:sync
+----
+
+. Claude warns you that no `SessionEnd` hook is registered and offers to fix it.
+Agree.
+The warning also mentions `make install`, which is only for an <<from-source,installation from source>>.
+
+. Claude runs the sync and tells you how many files it copied.
+
+=== What the registration changes
+
+A script of the plugin adds this entry, with the path of your installation:
+
+[source,json]
+----
+{
+  "matcher": "",
+  "hooks": [
+    {
+      "type": "command",
+      "command": "uv run /home/dev/.claude/plugins/cache/cc-rhuss-marketplace/memory/<version>/scripts/sync-memory-to-obsidian.py",
+      "timeout": 60
+    }
+  ]
+}
+----
+
+The `timeout` is in seconds.
+Without it, Claude Code stops a `SessionEnd` hook after 1.5 seconds, even if the sync is not finished.
+
+The script replaces an older entry of cc-memory if there is one, and keeps your other hooks and settings.
+The file as it was before is next to it, as `settings.json.before-cc-memory`.
+A later change of the hook overwrites this copy.
+
+=== If the registration fails
+
+The script changes nothing when it cannot work with `settings.json`:
+
+* `not found`: the file does not exist.
+This is rare, because Claude Code writes to it when you install a plugin at user scope.
+Only in this case, create it with `echo '{}' > ~/.claude/settings.json` and run `/memory:sync` again.
+* `not readable as JSON`: the file has a syntax error.
+`jq . ~/.claude/settings.json` shows you where.
+
+== Check the result
+
+Check: the hook is registered with its timeout.
+
+[source,bash]
+----
+jq '.hooks.SessionEnd' ~/.claude/settings.json
+----
+// expect: contains "sync-memory-to-obsidian.py" and matches /"timeout": 60/
+
+Check: the vault has a folder for each project with memories, and the index `MOC-Claude-Memory.md`.
+
+[source,bash]
+----
+ls ~/claude-vault/Claude-Memory
+----
+// expect: contains "MOC-Claude-Memory.md"
+
+With memories in three projects, it looks like this:
+
+[source,text]
+----
+MOC-Claude-Memory.md
+infra-scripts
+shop-api
+shop-web
+----
+
+If Claude Code has not written any memories yet, the folder is empty, and it fills up with later syncs.
+
+Check: the log of today says that the sync went through.
+
+[source,bash]
+----
+tail -n 10 ~/.claude/logs/memory-sync-$(date +%F).log
+----
+// expect: contains "Sync complete: all phases ok"
+
+To see the hook itself at work, leave Claude Code and run the last command again.
+There is a new `Sync started` line with the current time.
+
+If something is missing, see xref:use/troubleshooting.adoc[Troubleshooting].
+Otherwise continue with xref:use/first-weeks.adoc[Your first weeks].
+
+[#instructions]
+== Optional: tell Claude about the memory rules
+
+The sync marks old memories as `questioned`, but outside its commands the plugin does not tell Claude what to do with this mark.
+The cc-memory repository has instructions for that in its `CLAUDE.md`.
+Claude Code does not load this file with the plugin.
+To use the instructions in all your projects, copy them into your own `~/.claude/CLAUDE.md`, which Claude reads at the start of every session.
+
+Open link:{cc-memory-blob}/CLAUDE.md[CLAUDE.md of cc-memory] and copy the sections you want:
+
+[cols="1,2"]
+|===
+|Section |What Claude does with it
+
+|Memory Lifecycle Awareness
+|Verifies a `questioned` memory before using it, and writes `last-validated` into new and updated memories.
+
+|Cross-Project Insights
+|Looks for earlier insights when a task spans several projects, and offers to save new ones.
+
+|Entity Resolution for Memories
+|Searches for an existing memory on the topic before it writes a new one.
+|===
+
+The last two contain the path `~/claude-vault/Claude-Memory/`.
+Change it if you chose your folder with the variable.
+
+[#from-source]
+== Alternative: install from source
+
+Take this way if you want to change the code of the plugin.
+Do it instead of the installation from the marketplace, not in addition.
+Besides uv and jq you need `git` and `make`.
+
+. <<vault,Choose the vault folder>> as described above.
+
+. Get the repository and install from it:
++
+[source,bash]
+----
+git clone https://github.com/rhuss/cc-memory.git
+cd cc-memory
+make install
+----
++
+This adds the clone as a local marketplace, installs the plugin from it, and registers the hook with the same script as above.
+
+. Start a new Claude Code session and run `/memory:sync`.
+It copies your memories and checks the hook.
+If Claude reports that the hook points to a different version, let it fix the entry.
+
+Keep the clone, because Claude Code loads the plugin from this folder.
+After a `git pull`, run `make install` again.
+
+[#update]
+== After an update
+
+The hook contains the path of one version of the plugin, and an update installs the new version into another folder.
+Until you renew the entry, the hook keeps running the old script.
+Claude Code deletes the old folder some time later, 14 days after the update at the earliest, and then the sync at the end of a session fails.
+
+. Update the plugin in a terminal:
++
+[source,bash]
+----
+claude plugin update memory@cc-rhuss-marketplace
+----
+
+. Start a new session and run `/memory:sync`.
+Claude reports that the hook points to a different version and offers to fix it.
+
+. Agree, and repeat the check of the hook from above.
+The path now contains the new version.
+
+Automatic updates are off for this marketplace unless you turn them on.
+If you do, run `/memory:sync` every week or so, because an update then happens without a step of yours.
+
+== Remove cc-memory
+
+Uninstalling the plugin does not remove the hook, so this takes two steps.
+
+. Uninstall the plugin:
++
+[source,bash]
+----
+claude plugin uninstall memory@cc-rhuss-marketplace
+----
++
+If you installed from source, run `make uninstall` in the clone instead.
+
+. Open `~/.claude/settings.json` and delete the entry below `hooks.SessionEnd` whose command contains `sync-memory-to-obsidian.py`.
+Do not copy `settings.json.before-cc-memory` back, because you would lose all settings you changed since then.
+
+Check: no hook of cc-memory is left.
+
+[source,bash]
+----
+jq '.hooks.SessionEnd' ~/.claude/settings.json
+----
+// expect: exit 0 and not-contains "sync-memory-to-obsidian"
+
+Your memories stay where they are, with the fields that the syncs added.
+The vault, the logs, the `Knowledge` sections in the `MEMORY.md` files, and anything you copied into `~/.claude/CLAUDE.md` also stay.
+If you do not want to keep these files and sections, delete them by hand.

@@ -9,3 +9,14 @@ rules:
     require:
       - 'last-validated'
       - 'project-inactive'
+  - glob: "content/modules/ROOT/pages/use/install.adoc"
+    require:
+      - '^Check:'
+      - 'timeout'
+      - 'settings\.json\.before-cc-memory'
+      - 'OBSIDIAN_VAULT'
+    require_order:
+      - 'plugin marketplace add'
+      - 'plugin install memory@cc-rhuss-marketplace'
+      - 'mkdir -p ~/claude-vault'
+      - '/memory:sync'
