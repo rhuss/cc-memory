@@ -55,3 +55,9 @@ rules:
       - '^[^/\n].*[Ff]irst sync'
       - '^[^/\n].*[Tt]riage'
       - '^[^/\n].*[Dd]istill'
+  - glob: "content/modules/ROOT/pages/use/troubleshooting.adoc"
+    require:
+      - 'not readable as JSON'
+      - 'Obsidian vault not found'
+      - '--output-dir'
+      - '^Check:'
