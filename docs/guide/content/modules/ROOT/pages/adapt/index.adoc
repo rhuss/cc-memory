@@ -5,7 +5,7 @@
 // why:outcome@41930a3e
 // cc-memory:README.md:1-5
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:237-245,282-303,395-431,438-452,507-528,542-548
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-569,648-659,666-770,780-841,906-935,954-1049,1073-1082
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-569,648-659,666-770,906-935,954-1049,1073-1082
 // cc-memory:memory/scripts/eval-memory.py:262-287,294-360,1057-1178,1181-1216
 // cc-memory:memory/knowledge/config.yaml:1-9
 // cc-memory:memory/scripts/register-hook.sh:2-8
