@@ -45,3 +45,13 @@ rules:
     require:
       - 'source-projects'
       - 'Transfer|transfer'
+  - glob: "content/modules/ROOT/pages/use/first-weeks.adoc"
+    require:
+      - '^Check:'
+      - '## Knowledge'
+      - 'look-before-you-change'
+    require_order:
+      # Text lines only: the source block names the triage and distill skills.
+      - '^[^/\n].*[Ff]irst sync'
+      - '^[^/\n].*[Tt]riage'
+      - '^[^/\n].*[Dd]istill'
