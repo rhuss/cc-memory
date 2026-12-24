@@ -3,21 +3,21 @@
 // Sources:
 // cc-memory:memory/commands/sync.md:10-30
 // cc-memory:memory/skills/sync/SKILL.md:17-63,65-84
-// cc-memory:memory/skills/triage/SKILL.md:156-162
-// cc-memory:memory/skills/distill/SKILL.md:408-422
+// cc-memory:memory/skills/triage/SKILL.md:36-42,156-162
+// cc-memory:memory/skills/distill/SKILL.md:57,408-422
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,53-80,101-124,237-245,282-306,313-355,362-388
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:395-431,438-559,584-592,610-641,648-659,780-841,899
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1073-1082,1265-1294,1301-1326
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:395-431,438-559,572-603,610-641,648-659,666-678,780-841,899
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1032-1049,1073-1082,1211-1258,1265-1294,1301-1326
 // url:https://code.claude.com/docs/en/hooks
 
-The hook syncs your memories whenever a session ends, so on most days you do nothing.
+The `SessionEnd` hook of cc-memory copies your memories to the vault whenever a session ends, so on most days you do nothing.
 Run `/memory:sync` yourself in these cases:
 
 * You edited memories by hand and want to see the result in the vault right away.
 * You updated the plugin, and the hook has to point to the new version.
 * You want to know whether the sync works at all.
 
-You do not need it after `/memory:triage` or `/memory:distill`, because both start a sync at the end.
+You do not need it after `/memory:triage` or `/memory:distill`, because both start a sync after their changes.
 
 == Run a sync
 
@@ -32,24 +32,24 @@ The project you are in does not matter, because a sync covers all of them.
 
 . If Claude warns you about the `SessionEnd` hook, let it fix the entry.
 The sync you asked for runs in any case.
-Without a correct hook, however, the one at the end of a session is missing or runs an old version of the script.
+Without a correct hook, however, no sync runs at the end of a session, or an old version of the script does.
 
 . Read the report.
 Claude tells you how many files were copied, whether memories were marked as `questioned`, and whether the index of the vault was updated.
 
 The script itself prints something only when it marks memories or cannot find the vault.
-Everything else, including the number of copied files, it writes to its log.
+The number of copied files is only in its log.
 If the report is vague or you doubt it, look there.
 
-Check: the last sync in the log of today went through.
+Check: the last line in the log of today says that the sync went through, and its time is the time of your sync.
 
 [source,bash]
 ----
-tail -n 4 ~/.claude/logs/memory-sync-$(date +%F).log
+tail -n 1 ~/.claude/logs/memory-sync-$(date +%F).log
 ----
 // expect: contains "Sync complete: all phases ok"
 
-After you edit one of two memories in `shop-api`, it looks like this:
+The whole entry of a sync looks like this, here after you edited one of two memories in `shop-api`:
 
 [source,text]
 ----
@@ -60,7 +60,7 @@ After you edit one of two memories in `shop-api`, it looks like this:
 ----
 
 Two files were copied although you changed only one.
-A change in a project counts as use of all its memories that are not `questioned`, so the sync updates the counter in each of them and then copies them all.
+One new or changed memory counts as use of all memories in its project that are not `questioned`, so the sync updates the counter in each of them and then copies them all.
 
 == What a sync changes
 
@@ -71,19 +71,24 @@ In your memories, a sync changes only the front matter:
 |Field |When the sync writes it
 
 |`referenced-count`, `last-referenced`
-|Something in the project is new or changed since the last sync.
+|At least one memory of the project is new or changed since the last sync.
+Memories that are `questioned` are left out.
 
 |`status`, `questioned-reason`
 |The memory may be out of date.
 
 |`contexts`
-|The script could tell what kind of work you did, which is rare.
+|The script found out which skills you used.
+It needs the variable `CLAUDE_SKILL_INVOCATIONS` or transcripts in `~/.local/share/cc-deck/transcripts/` for that, and writes nothing without them.
 |===
 
 xref:overview/memory-lifecycle.adoc[The life cycle of a memory] explains the first two rows.
 
-In the vault, each copied memory gets a front matter of its own, with tags and the name of the project.
-This is the beginning of a copy:
+Outside your memories, the sync also keeps the `Knowledge` section in `MEMORY.md` up to date, see xref:overview/how-it-works.adoc[How cc-memory works].
+
+In the vault, the copies are in `~/claude-vault/Claude-Memory/<project>/`, unless you chose another folder.
+Each one gets a front matter of its own, with tags and the name of the project.
+These are the first fields of a copy:
 
 [source,yaml]
 ----
@@ -99,7 +104,7 @@ name: read-migrations-first
 ----
 
 The text below it is the text of your memory.
-If it mentions the title of one of your own notes, the sync can turn the title into a link, see xref:adapt/vault.adoc[Shape the memory vault].
+If it mentions the title of one of your own notes in certain folders, the sync turns the title into a link, see xref:adapt/vault.adoc[Shape the memory vault].
 All fields are listed in xref:reference/files.adoc[Files and front matter].
 
 When at least one memory was copied, the sync also writes the index `MOC-Claude-Memory.md` again.
@@ -125,7 +130,8 @@ A full sync ignores the dates and copies every memory:
 Use it in these cases:
 
 * Copies or the index are missing in the vault, or you changed them by mistake.
-* You wrote new notes in the vault, and existing memories should link to them.
+* You wrote new notes in the vault folders `04-Zettelkasten/permanent` or `01-Projects`, and existing memories should link to them.
+The sync does not look in other folders or in subfolders of these two.
 
 You do not need it for a new vault folder.
 The date of the last sync is stored in the vault, so the first sync into an empty one copies everything anyway.
@@ -133,7 +139,7 @@ The date of the last sync is stored in the vault, so the first sync into an empt
 A full sync does not count as use, so your memories do not look fresher than they are.
 In the vault, however, every copy gets today's date in `synced`, and also in `date-created` unless the memory itself has that field.
 
-Check: the line shows the number of all your memories, except skipped ones.
+Check: the line has the time of your full sync and shows how many memories it copied.
 
 [source,bash]
 ----
@@ -146,11 +152,15 @@ grep 'Synced' ~/.claude/logs/memory-sync-$(date +%F).log | tail -n 1
 The script writes one log file per day to `~/.claude/logs/`, for the syncs of the hook as well as for your own.
 Each sync deletes the logs that are older than seven days.
 
-These are the lines you may find between `Sync started` and the end:
+These are the lines you may find besides `Sync started` and `Sync complete`:
 
 [cols="2,3"]
 |===
 |Line |Meaning
+
+|`Obsidian vault not found at <folder>`
+|The vault folder does not exist, and the sync stopped before it began.
+This line stands alone, without `Sync started`.
 
 |`Activation: 2 memories activation-tracked`
 |These memories got a higher counter and today's date.
@@ -180,7 +190,8 @@ The last line then reads `Sync complete with errors in: <name>`.
 |===
 
 `Sync complete: all phases ok` does not mean that every file was copied, because skipped files do not count as an error.
-A skipped file is also reported only once, until you change it or run a full sync.
+The `Skipping` line of a file appears only once, until you change the file or run a full sync.
+A `Malformed YAML` line comes back with every sync.
 
 Check: after a full sync, no file was skipped and no step failed.
 
