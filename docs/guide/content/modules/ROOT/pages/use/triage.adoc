@@ -3,7 +3,7 @@
 // Sources:
 // cc-memory:memory/skills/triage/SKILL.md:16-42,44-58,60-107,109-154,156-162,172-197
 // url:https://code.claude.com/docs/en/memory
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:313-355,395-431,509-528,610-641,648-659,666-735,742-770,780-841
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:313-355,395-431,509-528,566-569,610-641,648-659,666-735,742-770,780-841
 
 When a memory may be out of date, the sync marks it as `questioned` and leaves the decision to you.
 These memories add up over time, and Claude can still use them although nobody knows whether they are true.
@@ -13,7 +13,8 @@ xref:overview/memory-lifecycle.adoc[The life cycle of a memory] explains when an
 
 == See what is waiting
 
-Look at the list before you start, so that you know how many decisions to expect.
+Look at the list before you start.
+You get at most one question per line, because the triage confirms some of these memories without asking.
 This command only reads your files:
 
 [source,bash]
@@ -30,9 +31,10 @@ It prints one line per questioned memory, with the project, the file, and the re
 /home/dev/.claude/projects/-home-dev-code-shop-api/memory/project_payment-provider-switch.md:questioned-reason: age
 ----
 
-If it prints nothing, there is nothing to triage.
+If it prints nothing, no memory marked by the sync is waiting.
+A memory that somebody marked by hand without a reason is missing from this list, but the triage still finds it.
 
-The index `MOC-Claude-Memory.md` in the vault marks these memories too, for example with `[questioned: age]`.
+The index `~/claude-vault/Claude-Memory/MOC-Claude-Memory.md` (in your own vault folder, if you chose one) marks these memories too, for example with `[questioned: age]`.
 It is easier to read because it shows the descriptions, but it also lists memories you have already deleted.
 
 == What Claude decides without you
@@ -86,10 +88,11 @@ If one of them is no longer true, correct or delete its file yourself, because t
 . Answer the questions of the second pass.
 Claude goes project by project and asks about one memory at a time.
 Each question shows the project, the name, the description, the reason, and the first line of the text.
+The project appears as its folder name in `~/.claude/projects/`, for example `-home-dev-code-shop-api`.
 
 . Read the report at the end.
 "Remaining" counts the memories you left undecided.
-"Skipped" means something else: these files disappeared while the triage was running.
+"Skipped" means something else: these files disappeared while the triage was running, or could not be changed.
 
 Before the report, Claude runs a sync, so you do not have to start one.
 If that sync fails, your decisions are still saved in the memories.
@@ -131,10 +134,11 @@ Claude displays the whole text.
 |===
 
 You cannot skip a single memory.
+After *Show* you have to choose *Keep* or *Delete*, so choose *Skip remaining* first if you may want to stop.
 If you are unsure about one, look into your code or open the memory file before you answer.
 You can also choose *Skip remaining* and run the triage again later, because undecided memories stay on the list.
 
-*Keep* says "this is still true", and the sync will not question the memory again for a while.
+*Keep* says "this is still true", and with the default settings the sync will not question the memory again for 60 days.
 Do not choose it only to get rid of the question.
 If only a part of a memory is wrong, choose *Keep* and then correct the text in the file.
 
