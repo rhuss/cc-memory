@@ -78,3 +78,9 @@ rules:
       - '\brg\b'
       - 'git '
       - 'Obsidian'
+  - glob: "content/modules/ROOT/pages/adapt/knowledge-surfacing.adoc"
+    require:
+      - 'triggers'
+      - 'generalizes'
+      - '^Check:'
+      - '^\[WARNING\]|^\[CAUTION\]'
