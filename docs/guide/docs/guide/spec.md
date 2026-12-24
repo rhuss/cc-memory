@@ -23,7 +23,7 @@ Format antora, rigor standard, in the repository `rhuss/cc-memory` under `docs/g
 
 **Why this combination.** The built-in memory needs no setup and is enough for a single project with about a dozen notes. cc-memory costs an installation, a hook, and commands that you run now and then. It pays off when you work in several projects and collect notes faster than you can review them. Everything stays on your machine as Markdown, so the notes remain readable when you stop using the plugin. (`cc-memory:README.md:27-41`, `cc-memory:README.md:59`)
 
-**Status and limits.** cc-memory has the version number that `plugin.json` states and an MIT license. The vault folder is `~/Obsidian/ro14nd` by default, and some commands use this path even when you configure another one; the installation page shows a setup that works for all of them. Distillation and lint read the notes with Claude, so a very large collection has to be handled topic by topic. (`cc-memory:memory/.claude-plugin/plugin.json`, `cc-memory:LICENSE`, `cc-memory:memory/skills/insight/SKILL.md:83-96`, `cc-memory:memory/skills/distill/SKILL.md:331-342`)
+**Status and limits.** cc-memory has the version number that `plugin.json` states and an MIT license. The vault is the folder `~/claude-vault` unless you choose another one, and it has to exist before the first sync. Distillation and lint read the notes with Claude, so a very large collection has to be handled topic by topic. (`cc-memory:memory/.claude-plugin/plugin.json`, `cc-memory:LICENSE`, `cc-memory:memory/scripts/sync-memory-to-obsidian.py`, `cc-memory:memory/skills/distill/SKILL.md`)
 
 ## Purpose
 
@@ -37,9 +37,9 @@ A developer who uses Claude Code in several projects can decide whether cc-memor
 ## Decisions for the whole guide
 
 1. **Code before README.** Where the README and the code disagree, the page describes what the code does. The README stays as it is; each contradiction is collected as an upstream finding.
-2. **Safe hook setup.** The registration in `scripts/ensure-hook.sh` and the repair in the sync skill fail when `~/.claude/settings.json` has no `SessionEnd` hooks, and the repair then leaves an empty file. The installation page therefore registers the hook with one tested block that makes a backup, works on every shape of the file, and sets a `timeout`, because Claude Code stops `SessionEnd` hooks after 1.5 seconds by default. The page runs this block before the first `/memory:sync` and again after each plugin update.
-3. **One vault path for all parts.** The sync script reads `OBSIDIAN_VAULT`; insight and `/memory:sync --force` use the fixed path `~/Obsidian/ro14nd`; distill reads `config.yaml`. The main path of the guide puts the vault where the reader wants it and links the default path to it, so that all parts agree without a variable. The configuration pages explain the variable and its limits.
-4. **Invented examples only.** User `dev`, projects `shop-api`, `shop-web`, and `infra-scripts` under `~/code/`, vault `~/memory-vault`, concept `look-before-you-change`. Output comes from a container without access to a real home folder. The names of the README's own example concepts are not used as if they were the reader's.
+2. **The normal installation.** `/memory:sync` and `make install` register the hook through one script, `memory/scripts/register-hook.sh`, which keeps the other settings, leaves a backup, and sets a timeout. The installation page uses this way and adds no block of its own.
+3. **One vault for all parts.** Every part takes the folder from the sync script (`--output-dir`). The main path creates `~/claude-vault`; a link or `OBSIDIAN_VAULT` leads to another folder.
+4. **Invented examples only.** User `dev`, projects `shop-api`, `shop-web`, and `infra-scripts` under `~/code/`, vault `~/claude-vault` (an own folder: `~/notes`), concept `look-before-you-change`. Output comes from a container without access to a real home folder. The names of the README's own example concepts are not used as if they were the reader's.
 5. **Long dashes in output.** The scripts print a long dash in Knowledge entries. The guide prints a hyphen there and says so once, on the reference page for files.
 
 ## Pages
@@ -59,7 +59,7 @@ Use cc-memory (voice `tutorial`)
 10. `use/lint` Contradictions, orphans, gaps, what to do with the report, difference from triage and distill.
 11. `use/distill` When, consolidation, contradictions, concepts, topic runs, what it changes without asking, what to back up.
 12. `use/insight` What an insight is, the three tests, the file, how it surfaces.
-13. `use/troubleshooting` By symptom: hook, vault not found, empty settings file, notes not loaded, missing Knowledge section, insights in the wrong folder, forced sync without effect, misleading warnings, evaluation without differences.
+13. `use/troubleshooting` By symptom: hook, vault not found, settings file missing or not valid JSON, notes not loaded, missing Knowledge section, two vault folders, misleading warnings, evaluation without differences.
 
 Adapt cc-memory (voice `technical`)
 14. `adapt/index` Section overview: what can be adapted and where each setting takes effect.
@@ -92,4 +92,4 @@ GitHub Pages at `https://rhuss.github.io/cc-memory/` through `.github/workflows/
 
 ## Open questions
 
-None that block the pages. Decisions 1 to 3 are for the author to confirm at the approval gate.
+None. The author approved the Why card, the pages, and decision 1 on 2026-12-24. Decisions 2 and 3 were replaced after the author fixed the plugin, and the diagrams move to the end of the run.

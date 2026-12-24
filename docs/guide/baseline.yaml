@@ -4,7 +4,7 @@ sources:
 - id: cc-memory
   repo: rhuss/cc-memory
   ref: HEAD
-  commit: b64f74cb294834b36e964a469ab0da36eb08ad7f
+  commit: 3286695e78a5f08080dbcf43db8124aa5f84149b
 - id: marketplace
   repo: rhuss/cc-rhuss-marketplace
   ref: HEAD

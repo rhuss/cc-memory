@@ -19,5 +19,5 @@ Project terms and rules that every page follows, on top of the cc-prose voice pr
 - One sentence per line.
 - Versions and commits come from the baseline attributes, never typed.
 - Task pages: a short paragraph on why, then numbered steps, then a `Check:` line with the expected result.
-- Only invented examples: user `dev`, projects `shop-api`, `shop-web`, `infra-scripts`, vault `~/memory-vault`.
+- Only invented examples: user `dev`, projects `shop-api`, `shop-web`, `infra-scripts`, vault `~/claude-vault`, an own folder `~/notes`.
 - Plain verbs over metaphors; no sales language; the reader is "you".
