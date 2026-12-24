@@ -80,7 +80,14 @@ more useful than a large corpus with noise.
 
    `## Trigger`. The prompt or question that surfaced this.
 
-5. **Write the file** to `~/Obsidian/ro14nd/Claude-Memory/insights/insight-{name}.md`.
+5. **Write the file** to `{output_base}/insights/insight-{name}.md`. Get
+   `output_base` from the sync script, which knows the user's settings:
+
+   ```bash
+   uv run "${CLAUDE_PLUGIN_ROOT}/scripts/sync-memory-to-obsidian.py" --output-dir
+   ```
+
+   If `${CLAUDE_PLUGIN_ROOT}` was not replaced with a path when this skill loaded, use this skill's base directory instead: the script is `<base directory>/../../scripts/sync-memory-to-obsidian.py`.
    Create the directory if needed. Append numeric suffix on collision.
 
 6. **Confirm** the file path and the one-sentence principle to the user.
@@ -92,5 +99,5 @@ more useful than a large corpus with noise.
 - Insights should be concise. If the body exceeds 40 lines, you're including
   too much project detail.
 - This skill works from any project directory. Output always goes to
-  `~/Obsidian/ro14nd/Claude-Memory/insights/`.
+  `{output_base}/insights/`.
 - Do not overwrite existing insight files.

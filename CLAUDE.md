@@ -49,7 +49,7 @@ Do NOT modify the `## Knowledge` section manually. It is regenerated on every sy
 
 ## Cross-Project Insights
 
-Previously filed cross-project insights are stored in `~/Obsidian/ro14nd/Claude-Memory/insights/`. When working on a task that spans multiple projects or technologies, check this directory for relevant prior analysis before starting fresh. Use `rg "topic" ~/Obsidian/ro14nd/Claude-Memory/insights/` to search.
+Previously filed cross-project insights are stored in `~/claude-vault/Claude-Memory/insights/`. When working on a task that spans multiple projects or technologies, check this directory for relevant prior analysis before starting fresh. Use `rg "topic" ~/claude-vault/Claude-Memory/insights/` to search.
 
 ### Auto-Detection
 
@@ -59,10 +59,10 @@ When producing a response that references memories or knowledge from 2+ distinct
 
 **When triggered**:
 1. After delivering the analysis, offer to save it: briefly describe what would be filed (one sentence) and ask the user to confirm.
-2. On acceptance, write a markdown note to `~/Obsidian/ro14nd/Claude-Memory/insights/insight-{slugified-name}.md` with:
+2. On acceptance, write a markdown note to `~/claude-vault/Claude-Memory/insights/insight-{slugified-name}.md` with:
    - Frontmatter: `name` (kebab-case slug), `description` (one-line summary), `type: insight`, `source-projects` (list of contributing project names), `created-date` (YYYY-MM-DD), `tags: [claude-memory, insight]`
    - Body sections: **Key Findings** (3-5 bullets), **Source Projects** (how each project contributed), **Trigger** (the original prompt)
-3. Create the `insights/` directory if it does not exist: `mkdir -p ~/Obsidian/ro14nd/Claude-Memory/insights`
+3. Create the `insights/` directory if it does not exist: `mkdir -p ~/claude-vault/Claude-Memory/insights`
 4. On decline, proceed normally. Do not re-prompt about the same output.
 
 ## Entity Resolution for Memories
@@ -73,9 +73,9 @@ Before creating any new memory, search for existing memories that cover the same
 
 1. **Phase 1, keyword search**: Use `rg` to search frontmatter `name` and `description` fields for keywords related to the proposed memory.
    - First search the current project's memory directory: `~/.claude/projects/<current>/memory/`
-   - Then search cross-project via: `~/Obsidian/ro14nd/Claude-Memory/`
+   - Then search cross-project via: `~/claude-vault/Claude-Memory/`
    - Example (current project): `rg -l "testing" ~/.claude/projects/<current>/memory/ --glob '*.md' --glob '!MEMORY.md'`
-   - Example (cross-project): `rg -l "testing" ~/Obsidian/ro14nd/Claude-Memory/ --glob '*.md' --glob '!MOC-*.md'`
+   - Example (cross-project): `rg -l "testing" ~/claude-vault/Claude-Memory/ --glob '*.md' --glob '!MOC-*.md'`
 
 2. **Phase 2, semantic comparison**: For the top candidates (3 or fewer) from Phase 1, read the body content and compare semantically with the proposed new memory.
 

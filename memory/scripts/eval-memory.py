@@ -1657,12 +1657,6 @@ def write_report(report: EvaluationReport, output_dir: str) -> Path:
 # T018: Scan memory corpus
 # ---------------------------------------------------------------------------
 
-OBSIDIAN_VAULT = Path(
-    os.environ.get("OBSIDIAN_VAULT", str(Path.home() / "Obsidian" / "ro14nd"))
-)
-CONCEPTS_DIR = OBSIDIAN_VAULT / "Claude-Memory" / "concepts"
-
-
 def _sync_module():
     """Load sync-memory-to-obsidian.py (same directory) as a module, once."""
     module = sys.modules.get("sync_memory")
@@ -1674,6 +1668,10 @@ def _sync_module():
         sys.modules["sync_memory"] = module
         spec.loader.exec_module(module)
     return module
+
+
+OBSIDIAN_VAULT = _sync_module().OBSIDIAN_VAULT
+CONCEPTS_DIR = _sync_module().OUTPUT_DIR / "concepts"
 
 
 def _extract_project_name(dir_name: str, root: Path = Path("/")) -> str:

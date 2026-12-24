@@ -32,27 +32,4 @@ if [[ -z "$HOOK_CMD" ]]; then
   fi
 fi
 
-# Check if hook is already registered with the exact current path
-if jq -e ".hooks.SessionEnd[]?.hooks[]? | select(.command == \"$HOOK_CMD\")" "$SETTINGS" >/dev/null 2>&1; then
-  # Remove any OTHER memory-plugin-development entries (stale versions)
-  if jq -e ".hooks.SessionEnd[]?.hooks[]? | select(.command | contains(\"memory-plugin-development\")) | select(.command != \"$HOOK_CMD\")" "$SETTINGS" >/dev/null 2>&1; then
-    tmp=$(mktemp)
-    jq "(.hooks.SessionEnd) |= [.[] | select((.hooks[0].command | contains(\"memory-plugin-development\") | not) or .hooks[0].command == \"$HOOK_CMD\")]" "$SETTINGS" > "$tmp"
-    mv "$tmp" "$SETTINGS"
-    echo "Removed stale hook versions. Current hook: $HOOK_CMD"
-  else
-    echo "SessionEnd sync hook already registered: $HOOK_CMD"
-  fi
-  exit 0
-fi
-
-# Remove all old memory-related hooks (old versions, legacy path) before adding current
-tmp=$(mktemp)
-jq "(.hooks.SessionEnd) |= [.[] | select(.hooks[0].command | (contains(\"memory-plugin-development\") or contains(\"sync-memory-to-obsidian\")) | not)]" "$SETTINGS" > "$tmp"
-mv "$tmp" "$SETTINGS"
-
-# Add current hook entry (prepend so it runs before other SessionEnd hooks)
-tmp=$(mktemp)
-jq '.hooks.SessionEnd = [{"matcher": "", "hooks": [{"type": "command", "command": "'"$HOOK_CMD"'"}]}] + .hooks.SessionEnd' "$SETTINGS" > "$tmp"
-mv "$tmp" "$SETTINGS"
-echo "SessionEnd sync hook registered: $HOOK_CMD"
+exec bash "$(dirname "$0")/../memory/scripts/register-hook.sh" "$HOOK_CMD"
