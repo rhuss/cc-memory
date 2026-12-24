@@ -20,3 +20,8 @@ rules:
       - 'plugin install memory@cc-rhuss-marketplace'
       - 'mkdir -p ~/claude-vault'
       - '/memory:sync'
+  - glob: "content/modules/ROOT/pages/use/sync.adoc"
+    require:
+      - '^Check:'
+      - '--force'
+      - 'memory-sync-'

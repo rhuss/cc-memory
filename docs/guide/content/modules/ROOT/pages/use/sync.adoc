@@ -1,6 +1,221 @@
 = Sync your memories
-:guide-no-sources:
 
-// STUB
+// Sources:
+// cc-memory:memory/commands/sync.md:10-30
+// cc-memory:memory/skills/sync/SKILL.md:17-63,65-84
+// cc-memory:memory/skills/triage/SKILL.md:156-162
+// cc-memory:memory/skills/distill/SKILL.md:408-422
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,53-80,101-124,237-245,282-306,313-355,362-388
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:395-431,438-559,584-592,610-641,648-659,780-841,899
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1073-1082,1265-1294,1301-1326
+// url:https://code.claude.com/docs/en/hooks
 
-This page is not written yet.
+The hook syncs your memories whenever a session ends, so on most days you do nothing.
+Run `/memory:sync` yourself in these cases:
+
+* You edited memories by hand and want to see the result in the vault right away.
+* You updated the plugin, and the hook has to point to the new version.
+* You want to know whether the sync works at all.
+
+You do not need it after `/memory:triage` or `/memory:distill`, because both start a sync at the end.
+
+== Run a sync
+
+. In any Claude Code session, run:
++
+[source,text]
+----
+/memory:sync
+----
++
+The project you are in does not matter, because a sync covers all of them.
+
+. If Claude warns you about the `SessionEnd` hook, let it fix the entry.
+The sync you asked for runs in any case.
+Without a correct hook, however, the one at the end of a session is missing or runs an old version of the script.
+
+. Read the report.
+Claude tells you how many files were copied, whether memories were marked as `questioned`, and whether the index of the vault was updated.
+
+The script itself prints something only when it marks memories or cannot find the vault.
+Everything else, including the number of copied files, it writes to its log.
+If the report is vague or you doubt it, look there.
+
+Check: the last sync in the log of today went through.
+
+[source,bash]
+----
+tail -n 4 ~/.claude/logs/memory-sync-$(date +%F).log
+----
+// expect: contains "Sync complete: all phases ok"
+
+After you edit one of two memories in `shop-api`, it looks like this:
+
+[source,text]
+----
+[2026-12-24 08:53:44] Sync started
+[2026-12-24 08:53:44] Activation: 2 memories activation-tracked
+[2026-12-24 08:53:44] Synced 2 files
+[2026-12-24 08:53:44] Sync complete: all phases ok
+----
+
+Two files were copied although you changed only one.
+A change in a project counts as use of all its memories that are not `questioned`, so the sync updates the counter in each of them and then copies them all.
+
+== What a sync changes
+
+In your memories, a sync changes only the front matter:
+
+[cols="1,2"]
+|===
+|Field |When the sync writes it
+
+|`referenced-count`, `last-referenced`
+|Something in the project is new or changed since the last sync.
+
+|`status`, `questioned-reason`
+|The memory may be out of date.
+
+|`contexts`
+|The script could tell what kind of work you did, which is rare.
+|===
+
+xref:overview/memory-lifecycle.adoc[The life cycle of a memory] explains the first two rows.
+
+In the vault, each copied memory gets a front matter of its own, with tags and the name of the project.
+This is the beginning of a copy:
+
+[source,yaml]
+----
+tags:
+- claude-memory
+- shop-api
+project: shop-api
+memory-type: feedback
+source: claude-code
+synced: '2026-12-24'
+status: active
+name: read-migrations-first
+----
+
+The text below it is the text of your memory.
+If it mentions the title of one of your own notes, the sync can turn the title into a link, see xref:adapt/vault.adoc[Shape the memory vault].
+All fields are listed in xref:reference/files.adoc[Files and front matter].
+
+When at least one memory was copied, the sync also writes the index `MOC-Claude-Memory.md` again.
+
+[CAUTION]
+====
+Do not edit the copies in the vault.
+The next time the sync copies the memory, it overwrites your changes without asking.
+Edit the memory in `~/.claude/projects/<project>/memory/` instead.
+====
+
+== Copy everything again
+
+A normal sync looks only at the dates of your memories, not at the vault.
+If you delete a copy there, the sync does not notice and does not bring it back.
+A full sync ignores the dates and copies every memory:
+
+[source,text]
+----
+/memory:sync --force
+----
+
+Use it in these cases:
+
+* Copies or the index are missing in the vault, or you changed them by mistake.
+* You wrote new notes in the vault, and existing memories should link to them.
+
+You do not need it for a new vault folder.
+The date of the last sync is stored in the vault, so the first sync into an empty one copies everything anyway.
+
+A full sync does not count as use, so your memories do not look fresher than they are.
+In the vault, however, every copy gets today's date in `synced`, and also in `date-created` unless the memory itself has that field.
+
+Check: the line shows the number of all your memories, except skipped ones.
+
+[source,bash]
+----
+grep 'Synced' ~/.claude/logs/memory-sync-$(date +%F).log | tail -n 1
+----
+// expect: matches /Synced [0-9]+ files/
+
+== Read the log
+
+The script writes one log file per day to `~/.claude/logs/`, for the syncs of the hook as well as for your own.
+Each sync deletes the logs that are older than seven days.
+
+These are the lines you may find between `Sync started` and the end:
+
+[cols="2,3"]
+|===
+|Line |Meaning
+
+|`Activation: 2 memories activation-tracked`
+|These memories got a higher counter and today's date.
+
+|`Staleness: 1 flagged (0 age, 1 project-inactive)`
+|These memories are now `questioned`.
+Decide about them with xref:use/triage.adoc[`/memory:triage`].
+
+|`Synced 2 files`
+|The number of copied memories.
+
+|`No changed files, housekeeping only`
+|There was nothing to copy.
+The other steps still ran.
+
+|`Skipping <file>: could not parse`
+|The file has no readable front matter and was not copied.
+If the cause is a syntax error, a line with `Malformed YAML` shows the place.
+
+|`Could not acquire lock, skipping`
+|Another sync was running, and this one stopped.
+Try again after a minute.
+
+|`Phase <name> failed: <error>`
+|One step failed, and the others still ran.
+The last line then reads `Sync complete with errors in: <name>`.
+|===
+
+`Sync complete: all phases ok` does not mean that every file was copied, because skipped files do not count as an error.
+A skipped file is also reported only once, until you change it or run a full sync.
+
+Check: after a full sync, no file was skipped and no step failed.
+
+[source,bash]
+----
+grep -E 'Skipping|failed' ~/.claude/logs/memory-sync-$(date +%F).log
+----
+// expect: lines == 0
+
+The command searches the whole day, so compare the times if it finds something.
+For errors that keep coming back, see xref:use/troubleshooting.adoc[Troubleshooting].
+
+== What a sync leaves alone
+
+=== Copies of deleted memories
+
+When you delete or rename a memory, its old copy stays in the vault and in the index.
+To get rid of it, delete the copy by hand and run `/memory:sync --force`, which writes the index again.
+
+=== Files without front matter
+
+A file in the memory folder that does not start with a front matter block is skipped.
+Add one, and the next sync copies the file:
+
+[source,markdown]
+----
+---
+name: package-manager
+description: Use pnpm in this repository
+metadata:
+  type: feedback
+last-validated: 2026-12-24
+---
+
+Use pnpm, not npm.
+----
+
+`MEMORY.md` and files in hidden folders are never copied.
