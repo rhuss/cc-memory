@@ -1,6 +1,183 @@
 = File an insight
-:guide-no-sources:
 
-// STUB
+// Sources:
+// cc-memory:memory/commands/insight.md:1-23
+// cc-memory:memory/skills/insight/SKILL.md:4-6,15-54,56-93,95-103
+// cc-memory:memory/skills/distill/SKILL.md:17-29
+// cc-memory:CLAUDE.md:50-66
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:101-124,200-216,282-308,395-431,542-545
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:572-592,648-659,666-678,742-770
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:927-935,954-978,1009-1025,1032-1049,1056-1082
+// url:https://code.claude.com/docs/en/memory
 
-This page is not written yet.
+Sometimes a session answers more than you asked.
+You look for a bug in one project, and the cause turns out to be the same as in another project last month.
+When the session ends, that connection is easily lost.
+`/memory:insight` saves it as an _insight_: a short note with one conclusion that also helps in projects you have not started yet.
+
+A memory is a note that Claude Code keeps for one project.
+A concept is a pattern that xref:use/distill.adoc[`/memory:distill`] finds in memories you already have.
+An insight comes from the current session and does not need any memories behind it.
+
+== What is worth filing
+
+Suppose servers keep running after a crash in `infra-scripts`, because the cleanup reads a state file that the crashed run never wrote.
+In the same session you find that `shop-api` keeps stock reserved after a crash, for a similar reason.
+
+Claude is told to put every candidate through three tests, and to file nothing if one of them fails.
+Here are two candidates from this session:
+
+* *A:* "Cleanup must search for leftovers itself, because a failed step may not have recorded what it created."
+* *B:* "The cleanup in `infra-scripts` reads only the state file."
+
+[cols="3,2,2"]
+|===
+|Test |A |B
+
+|*Transfer:* can you say it in one sentence without naming a project, a pull request, a tool, or a person?
+|Yes
+|No, it is about one script
+
+|*Novelty:* would an experienced developer in this field find it surprising, or at least not obvious?
+|Yes, because reading the record looks like the obvious way
+|No, one look at the script shows it
+
+|*Recurrence:* has it come up, or could it, in at least two unrelated places?
+|Yes, with servers and with stock
+|No
+|===
+
+A becomes an insight.
+B is useful too, but only in `infra-scripts`, so it belongs in a memory of that project.
+In a borderline case, Claude is told not to file.
+
+== File it
+
+. Stay in the session with the analysis, because Claude looks for the insight there.
+Run:
++
+[source,text]
+----
+/memory:insight
+----
++
+You can add a title, for example `/memory:insight cleanup after a crash`.
+
+. Read Claude's answer.
+Either you get the path of the new file and the conclusion in one sentence, or Claude names the test that failed and suggests a better place.
+
+. Open the file and read it.
+Claude does not show you the text for approval before it writes the file.
+
+Check: there is an insight from the last 30 minutes.
+
+[source,bash]
+----
+find ~/claude-vault/Claude-Memory/insights -name 'insight-*.md' -mmin -30
+----
+// expect: contains "insight-"
+
+The file is in the vault, the folder where cc-memory collects its notes.
+If your vault is not `~/claude-vault`, change the path in the commands on this page.
+
+For candidate A, `insight-cleanup-searches-for-leftovers.md` could look like this:
+
+[source,markdown]
+----
+---
+name: cleanup-searches-for-leftovers
+description: Cleanup must search for leftovers itself, because a failed step may not have recorded what it created
+type: insight
+source-projects:
+  - shop-api
+  - infra-scripts
+created-date: 2026-12-24
+tags: [claude-memory, insight]
+---
+
+## Key Findings
+
+- A record written at the end of a step is missing when the step crashes, and that is when the cleanup needs it.
+  In `infra-scripts`, servers kept running because the cleanup only read the state file.
+- A cleanup that searches does not need the record.
+  The servers now carry a label, and the cleanup asks for everything with this label.
+- Where a search is not possible, write the record first.
+  `shop-api` now saves an order as "started" before it reserves the stock.
+
+## Source Projects
+
+- `shop-api`: stock stayed reserved after a crash, because the release job looked for an order that was never saved
+- `infra-scripts`: servers stayed after a crash, because they were not in the state file yet
+
+## Trigger
+
+"Why does our cleanup miss things after a crash, in the shop and in the server scripts?"
+----
+
+Pay most attention to `description`.
+In later sessions, Claude sees only the name and this sentence until it opens the file.
+You can edit the file in the vault, because it is the original and the sync does not overwrite it.
+
+== Bring it to your projects
+
+The xref:use/sync.adoc[sync] at the end of a session adds a line about the insight to the `MEMORY.md` of each project in `source-projects`.
+Claude Code loads this index when the next session in the project starts, and Claude can open the insight when it fits the task.
+
+. Compare the names in `source-projects` with the project folders in the vault:
++
+[source,bash]
+----
+ls ~/claude-vault/Claude-Memory
+----
++
+They have to be the same, apart from upper and lower case.
+With `infra` instead of `infra-scripts`, only `shop-api` gets the line, and neither the sync nor its log mentions the wrong name.
+
+. Correct the names if necessary.
+You can also add a project that did not contribute but should know the insight.
+
+. End the session, or run `/memory:sync` if you do not want to wait.
+
+Check: the command prints the `MEMORY.md` of every project in the list, here two.
+
+[source,bash]
+----
+grep -l 'insight-cleanup-searches-for-leftovers' ~/.claude/projects/*/memory/MEMORY.md
+----
+// expect: lines >= 2
+
+This is the new part in both files:
+
+[source,markdown]
+----
+## Knowledge
+
+- [cleanup-searches-for-leftovers](/home/dev/claude-vault/Claude-Memory/insights/insight-cleanup-searches-for-leftovers.md) - Cleanup must search for leftovers itself, because a failed step may not have recorded what it created
+----
+
+If a project is missing although its name is right, look at the front matter:
+
+* `source-projects` has to be a list as in the example.
+The sync ignores names that are written as plain text, such as `source-projects: shop-api, infra-scripts`.
+* A colon followed by a space in `description` makes the front matter unreadable, and then no project gets the line.
+Put the whole description in quotes.
+The log of the sync shows this error as `Malformed YAML`.
+
+== Let Claude offer it
+
+The plugin alone does not make Claude suggest an insight.
+For that, copy the section "Cross-Project Insights" into your own `CLAUDE.md`, see xref:use/install.adoc#instructions[Tell Claude about the memory rules].
+Claude is then told to offer it when an answer uses memories from at least two projects.
+
+These instructions do not contain the three tests.
+When Claude makes an offer, you can answer with `/memory:insight` to have them applied.
+
+== Correct or remove an insight
+
+The sync marks old memories as xref:overview/memory-lifecycle.adoc[`questioned`], but never an insight.
+If one turns out to be wrong, edit the file or delete it.
+cc-memory keeps no other copy, so a deleted insight is gone.
+
+The next sync updates the lines in the projects.
+If a project has no other insight and no active concept, however, its old line stays, and you have to delete the `Knowledge` section from its `MEMORY.md` by hand.
+The same happens when you take a project out of `source-projects`.

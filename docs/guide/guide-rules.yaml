@@ -41,3 +41,7 @@ rules:
       - 'look-before-you-change'
       - 'Core'
       - 'Peripheral'
+  - glob: "content/modules/ROOT/pages/use/insight.adoc"
+    require:
+      - 'source-projects'
+      - 'Transfer|transfer'
