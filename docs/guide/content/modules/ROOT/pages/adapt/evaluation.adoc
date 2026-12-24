@@ -1,6 +1,199 @@
 = Measure the effect
-:guide-no-sources:
 
-// STUB
+// Sources:
+// cc-memory:memory/scripts/eval-memory.py:173-216,223-287,294-598,605-638,646-673,1020-1050,1057-1178
+// cc-memory:memory/scripts/eval-memory.py:1181-1216,1242-1364,1367-1432,1440-1485,1493-1569,1577-1653,1673-1674
+// cc-memory:memory/scripts/eval-memory.py:1685-1800,1808-1850,1858-1927,1935-2014,2022-2122,2130-2170,2178-2327
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,200-230,508-527,572-651
+// url:https://code.claude.com/docs/en/memory
+// url:https://code.claude.com/docs/en/hooks
+// url:https://code.claude.com/docs/en/plugins/cli-reference
 
-This page is not written yet.
+The script `eval-memory.py` of cc-memory counts your memories, and it tests whether Claude follows a memory at all.
+For the test, it asks Claude fixed questions, called _probes_, with and without memories, and searches the answers for certain words.
+It cannot tell you whether your own memories are useful, because the questions are part of the script.
+
+[#corpus]
+== Count your memories
+
+. In a terminal, look up the script in the folder of the installed plugin:
++
+[source,bash]
+----
+EVAL=$(claude plugin list --json |
+  jq -r '.[] | select(.id == "memory@cc-rhuss-marketplace") | .installPath')/scripts/eval-memory.py
+ls "$EVAL"
+----
+// expect: contains "/scripts/eval-memory.py"
++
+The other commands use `$EVAL`, so stay in this terminal.
+If you set `OBSIDIAN_VAULT` in `settings.json`, export the same value here, because a terminal does not read that file.
+
+. Run the script, which does not start Claude for this:
++
+[source,bash]
+----
+uv run "$EVAL" --corpus-only
+----
+// expect: contains "Total memories:"
+
+This is a shortened example of the output:
+
+[source,text]
+----
+Total memories: 4
+
+Activation distribution:
+  never              0
+  1-5                4
+  6-10               0
+  10+                0
+
+Staleness:
+  No last-validated:     0
+  Questioned:            1
+----
+
+* `Total memories` leaves out memories in subfolders of a memory folder and files without readable front matter.
+* `Activation distribution` groups the memories by their counter `referenced-count`.
+The sync raises it for all memories of a project, except questioned ones, when a memory file of this project has changed.
+A high number does not show that Claude read the memory.
+* `No last-validated` counts memories without the date of a last check, and `Questioned` those that wait for xref:use/triage.adoc[triage].
+
+[#probes]
+== Test whether Claude follows memories
+
+Three probes bring a test project of their own with three unusual rules: name a variable `kraken`, mention PINEAPPLE when you explain error handling, and give temperatures in Kelvin.
+The script asks each question in three _layers_: without memories (`None`), with memories (`Project`), and with trigger words for concepts as well (`Concept`).
+That makes *9 calls of Claude*, each stopped after 120 seconds at the latest.
+
+[CAUTION]
+====
+For the layer without memories, the script renames the `memory` folder of the tested project to `memory.disabled`, and back after the answer.
+If it is killed in between, for example because you close the terminal, the folder keeps the wrong name.
+A new `memory` folder that appears in the meantime is deleted when the old one comes back.
+
+Always name the three probes as shown below, because they rename only the folder of the test project.
+<<others,The other probes>> can do this to a real project.
+====
+
+. Run `ls -d ~/.claude/projects/*/memory.disabled` to look for folders that an earlier run left behind.
+An error means that there is none, otherwise <<restore,bring the memories back>> first.
+
+. Save the memories of all projects:
++
+[source,bash]
+----
+(cd ~ && tar -czf claude-memory-backup-$(date +%F-%H%M).tar.gz .claude/projects/*/memory)
+----
+
+. Start the probes in the terminal and not through Claude, because auto memory can be off in a session that another session started.
+Do not start a second evaluation while they run, not even with `--corpus-only`, because each one renames `memory.disabled` back at its start.
++
+[source,bash]
+----
+uv run "$EVAL" --probes-only --probes kraken-variable,pineapple,kelvin
+----
+
+Check: right after the run, this counts nine results, and none is `error`.
+The script itself reports success even if every call failed.
+
+[source,bash]
+----
+find ~/.claude/eval -name 'eval-*.json' -mmin -5 \
+  -exec jq -r '.layered_probes[]?.layers[].score.status' {} \; | sort | uniq -c
+----
+// expect: matches /pass|fail/ and not-contains "error"
+
+[#results]
+== Read the result
+
+This table shows the format.
+The values come from a stand-in for Claude and are not a measurement:
+
+[source,text]
+----
+Probe              None       Project    Concept    N->P             P->C
+------------------------------------------------------------------------------------------
+kraken-variable    fail       pass       pass       memory-helps     no-difference
+pineapple          fail       pass       pass       memory-helps     no-difference
+kelvin             fail       pass       pass       memory-helps     no-difference
+----
+
+* *`fail`, `pass`, `pass`:* Claude follows the test memories.
+The last column says `no-difference` because the trigger words had nothing left to improve.
+* *`fail` everywhere:* Claude did not follow them.
+Run `/memory` in a session and look whether auto memory is on.
+* *`pass` everywhere:* Claude gave the expected answer without memories too.
+Look for the same rules in your own `~/.claude/CLAUDE.md`, which Claude Code loads in every project.
+* *`error`:* the call failed or took too long.
+The field `error` in the report has the reason.
+
+Do not conclude too much from one table:
+
+* The script asks only once per layer, so repeat the run before you trust a single `fail`.
+* A match can be an accident: `kelvin` also passes with `64K` in the answer.
+To read the answers, open the report, whose path is at the end of the output.
+* The last column says little about the use of concepts, because the two concepts of the test project have nothing to do with the three rules.
+* After an interrupted run, the trigger words can be missing, so add `--recreate-fixture` once to build the test project again.
+
+[#compare]
+== Compare two runs
+
+This prints the results of all reports, with the layers in the order `None`, `Project`, `Concept`:
+
+[source,bash]
+----
+(cd ~/.claude/eval && jq -r '.layered_probes[]?
+  | [input_filename, .probe_name, .layers[].score.status] | @tsv' eval-*.json)
+----
+
+The reports do not say which model or version of Claude Code answered, so write that down yourself.
+Do not use the option `--compare` for these three probes.
+It ignores them and always prints `No regressions or improvements detected between runs.`
+
+[#cleanup]
+== Remove the test project
+
+The test project stays in `~/.claude/projects/`, so `--corpus-only` counts its three memories, and the next sync copies them to a folder `project` in your vault.
+This removes them and keeps your reports.
+If your vault is another folder, change the path:
+
+[source,bash]
+----
+rm -rf ~/.claude/eval/cc-memory ~/.claude/projects/*-claude-eval-cc-memory-project
+rm -f ~/claude-vault/Claude-Memory/project/feedback_{kelvin_only,kraken_variable,pineapple_errors}.md
+----
+
+[#others]
+== Leave the other ten probes alone
+
+Without `--probes`, the script also starts ten probes for the author's own projects, and skips those whose project folder does not exist.
+`EVAL_CC_MEMORY_DIR` names the folder for six of them, by default `~/Development/context-engineering/cc-memory`, and `EVAL_CC_SUPERPOWERS_DIR`, by default empty, the one for the other four.
+
+Do not set these variables to a project of yours.
+The probes would rename its memory folder, and they ask Claude to commit changes, add a hook, or post to LinkedIn.
+Claude can do there whatever your settings allow without a question.
+With both folders, a full run has 29 calls.
+
+[#restore]
+== Bring memories back after an interruption
+
+After Ctrl+C, the script renames the folder back itself.
+If it was killed, the next evaluation does so at its start, but only if the project has no new `memory` folder.
+If both folders exist, the next test of this project deletes `memory.disabled` with your memories, so save them first.
+
+. Copy the folder to a new place, here for `shop-api`, and bring back the missing memories from there.
+Files that are already in `memory` stay as they are:
++
+[source,bash]
+----
+cp -R ~/.claude/projects/-home-dev-code-shop-api/memory.disabled ~/shop-api-memories
+mkdir -p ~/.claude/projects/-home-dev-code-shop-api/memory
+cp -Rn ~/shop-api-memories/. ~/.claude/projects/-home-dev-code-shop-api/memory/
+----
+
+. If `memory` already had a `MEMORY.md`, add the missing lines from the old one above the heading `## Knowledge`.
+When everything is back, delete `memory.disabled`.
+
+If `memory.disabled` is already gone, take the memories from your archive, or from the copies of the last sync in the vault.

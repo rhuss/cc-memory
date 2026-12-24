@@ -84,3 +84,12 @@ rules:
       - 'generalizes'
       - '^Check:'
       - '^\[WARNING\]|^\[CAUTION\]'
+  - glob: "content/modules/ROOT/pages/adapt/evaluation.adoc"
+    require:
+      - '--corpus-only'
+      - 'kraken-variable'
+      - 'memory\.disabled'
+      - '^\[CAUTION\]'
+    forbid:
+      - 'yq-over-jq'
+      - 'celsius'
