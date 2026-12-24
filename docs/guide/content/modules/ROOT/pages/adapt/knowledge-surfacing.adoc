@@ -1,7 +1,7 @@
 = Tune what Claude sees
 
 // Sources:
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:101-124,200-211,304,395-431,542-548,572-577
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-33,101-124,200-211,304,395-431,542-548,572-577
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:906-920,927-935,942-951,954-1025,1032-1049,1056-1082
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:1211-1258,1265-1326
 // cc-memory:memory/skills/distill/SKILL.md:35-50,176-223,225-240,249-263,265-283,285-314,316-328
@@ -11,12 +11,14 @@
 // url:https://code.claude.com/docs/en/env-vars
 
 At the start of a session, Claude does not know what your concepts and insights say.
-It sees one line about each of them, in the `Knowledge` section of the project's `MEMORY.md`, and can open the file behind the line when it fits the task.
+It sees one line about each one that belongs to the project, in the `Knowledge` section of the project's `MEMORY.md`, and can open the file behind the line when it fits the task.
 You can change what the line says and which projects get it.
 
-The _sync_, the script that runs when a session ends, writes these lines.
-It takes them from the files in the folders `concepts` and `insights` of your vault, by default `~/claude-vault/Claude-Memory`.
+The _sync_, the script that runs when a session ends, writes these lines from the files in the folders `concepts` and `insights` of your vault, by default `~/claude-vault/Claude-Memory`.
 So you edit the file of the concept, and the next sync renews the line.
+
+The examples use the concept `look-before-you-change` and the project `shop-api`, so replace them with your own.
+`ls ~/claude-vault/Claude-Memory/concepts` lists your concepts, and if there are none yet, start with xref:use/distill.adoc[Distill concepts].
 
 [CAUTION]
 ====
@@ -49,14 +51,13 @@ After a sync, `MEMORY.md` of `shop-api` contains this line:
 
 The lines of insights look the same, but the sync ignores `triggers` there.
 
-[#ignored]
 == Claude ignores a concept
 
-Claude Code treats `MEMORY.md` as context and not as rules it enforces.
-A better line therefore raises the chance that Claude opens the concept, but guarantees nothing.
+Claude Code treats `MEMORY.md` as context and not as rules it enforces, so no wording guarantees that Claude opens a concept.
+Its documentation says that Claude follows specific, concise instructions more consistently, and these steps make the line more specific.
 Put a rule that Claude should see in full in every session into `CLAUDE.md`.
 
-. Check that Claude gets the line at all, here in `shop-api`.
+. Check that Claude gets the line at all.
 Claude Code loads only the first 200 lines or 25KB of `MEMORY.md`, and the `Knowledge` section is at its end:
 +
 [source,bash]
@@ -65,22 +66,20 @@ head -n 200 ~/.claude/projects/*-shop-api/memory/MEMORY.md | head -c 25000 |
   grep 'look-before-you-change'
 ----
 +
-If nothing appears although the line is in the file, shorten the index above the section.
-If the file does not have the line, see xref:use/troubleshooting.adoc#a-project-has-no-knowledge-section[A project has no Knowledge section].
+If nothing appears, run `grep 'look-before-you-change' ~/.claude/projects/*-shop-api/memory/MEMORY.md`.
+If this finds the line, shorten the index above the section, otherwise see xref:use/troubleshooting.adoc#a-project-has-no-knowledge-section[A project has no Knowledge section].
 
 . Open `~/claude-vault/Claude-Memory/concepts/look-before-you-change.md`, and let `description` say when the concept applies.
-"Read the current state before you change it" fits nearly every task.
-The version above names the situations.
+"Read the current state before you change it" fits nearly every task, while the version above names the situations.
 +
 If the text contains a colon followed by a space, put it in quotes.
-Otherwise the sync cannot read the front matter and skips the concept, with `Malformed YAML` in the log.
+Otherwise the sync cannot read the front matter and skips the concept, with `Malformed YAML` in the log in `~/.claude/logs/`.
 
 . Add `triggers` with words that occur in such tasks.
 Write them as plain text with commas, because a YAML list ends up in the line with its brackets and quotes.
 
 . Tell Claude what `Trigger:` means, because the plugin does not.
-Copy the section "Knowledge Surfacing" from the link:{cc-memory-blob}/CLAUDE.md[CLAUDE.md of cc-memory] into your `~/.claude/CLAUDE.md`.
-It asks Claude to read the file before it goes on when the task matches a trigger.
+Add the instructions "Knowledge Surfacing" to your `CLAUDE.md`, see xref:use/install.adoc#instructions[Tell Claude about the memory rules].
 
 . Run `/memory:sync`, and start a new session, because Claude Code loads `MEMORY.md` at the start.
 
@@ -92,7 +91,8 @@ grep 'look-before-you-change.*Trigger: migration' ~/.claude/projects/*-shop-api/
 ----
 // expect: contains "Trigger: migration"
 
-[#wrong-project]
+This shows only that the line is there, not that Claude opens the concept.
+
 == A concept shows up in the wrong project
 
 A project gets the line when the section "Membership" of the concept names one of its memories:
@@ -109,7 +109,11 @@ To take the concept out of `shop-web`:
 . In the file of the concept, delete every line below "Membership" that names a memory of `shop-web`.
 Leave memories from at least two projects, because a distillation marks a concept with fewer as `questioned`, and a later one deletes it.
 . If `shop-web` has a broader concept with `look-before-you-change` in the field `generalizes`, remove the name there, see <<broader,Bring a narrower concept along>>.
+Other projects that have the line only through the broader concept lose it as well.
+To find the file, `grep -l 'look-before-you-change' ~/claude-vault/Claude-Memory/concepts/*.md` lists all files that contain the name.
 . Run `/memory:sync`.
+. If this was the only concept or insight of `shop-web`, delete its section by hand, from `## Knowledge` to the end of `MEMORY.md`.
+The sync does not touch the section of a project without entries.
 
 Check: the line is gone.
 
@@ -119,31 +123,25 @@ grep 'look-before-you-change' ~/.claude/projects/*-shop-web/memory/MEMORY.md
 ----
 // expect: lines == 0
 
-If the line is still there, it may have been the last one of this project.
-The sync does not touch the section of a project without any concept or insight, so delete the section by hand.
-
-To add a project, name one of its memories under "Membership", with the backticks as in the line above.
+To add a project, name one of its memories under "Membership", with the backticks as in the example above.
 The project name is the name of its folder in the vault, and upper and lower case do not matter.
 If the project has no memory that fits, an insight is the better place, because you can list any project with a memory folder in its `source-projects`, see xref:use/insight.adoc[File an insight].
 
 To hide a concept in all projects without deleting it, set `status: retired`.
 The sync leaves out `retired`, `questioned`, and `merged` concepts, except when a broader concept names them.
-Here, too, a project without any other concept or insight keeps the old section.
-It does not look at the status of an insight.
+Here, too, delete the section by hand in projects without another entry.
+The sync does not look at the status of an insight.
 
 [#contexts]
 == Say for which kind of work a concept matters
 
 The field `contexts` names kinds of work.
 With `contexts: [debugging, implementing]` in the front matter, the sync adds `(when: debugging, implementing)` after the description.
-It works for concepts and insights, but for a concept `triggers` is the better choice.
-The instructions for Claude in the cc-memory repository explain `Trigger:`, but not `when:`.
-
+It works for concepts and insights, but prefer `triggers` for a concept, because the instructions for Claude explain `Trigger:` and not `when:`.
 Write a list, because the sync ignores plain text here.
 You can use any words, and the line shows at most five, the first ones in the alphabet.
 
 `/memory:distill` can fill the field from the tags of the member memories.
-With three or more members, it takes only tags that at least two of them have.
 The memories get tags only if the sync learns which skills you used, from transcripts of the tool cc-deck or from the variable `CLAUDE_SKILL_INVOCATIONS`, which is not in Claude Code's list of variables.
 Without either, set the tags on the concept by hand.
 xref:adapt/configuration.adoc#context-tags[Change the context tags] has the details.
@@ -151,14 +149,14 @@ xref:adapt/configuration.adoc#context-tags[Change the context tags] has the deta
 [#broader]
 == Bring a narrower concept along
 
-Suppose a broader concept `check-before-you-act` has members in `shop-web` and `infra-scripts`, and `look-before-you-change` is a special case of it with members only in `shop-api`.
-With `generalizes: [look-before-you-change]` in the front matter of the broader concept, `shop-web` and `infra-scripts` get both lines.
+Suppose `look-before-you-change` has members in `shop-api` and `infra-scripts`, and a broader concept `check-before-you-act` has members in `infra-scripts` and `shop-web`.
+With `generalizes: [look-before-you-change]` in the front matter of the broader concept, `shop-web` gets both lines, although the narrower concept has no memory from there.
 The name in the list is the file name without `.md`.
 The sync does not check the status of the narrower concept, so remove its name here if you want to hide it.
 
-Also add `specializes: [check-before-you-act]` to the narrower concept.
-The sync does not read this field, but `/memory:distill` keeps such links on both sides.
-The sync ignores `tensions` as well, so Claude sees a conflict between two concepts only when it opens one of the files.
+Also add `specializes: [check-before-you-act]` to the narrower concept, because `/memory:distill` expects such links on both sides.
+
+The sync ignores the field `tensions`, which records when two concepts can pull in different directions, so Claude sees such a conflict only when it opens one of the files.
 
 == What a distillation does to your changes
 
@@ -176,10 +174,11 @@ A tag you removed can come back from the member memories.
 |Claude adds memories that fit, removes deleted ones, and sorts the rest again.
 A project you took out can therefore return, and no field prevents that.
 
-|`description`, `triggers`
+|`description`, `triggers`, `status`
 |The instructions for an update do not mention them, so they should stay, but nothing protects them.
 When two concepts are merged, Claude writes a new file, and its template has no `triggers`.
+A concept with memories from fewer than two projects becomes `questioned`, whatever status you set.
 |===
 
-Look at your concepts after each run.
-If you xref:adapt/vault.adoc#keep-a-history-with-git[keep the vault in git], `git diff concepts` shows what changed.
+If you xref:adapt/vault.adoc#keep-a-history-with-git[keep the vault in git] and committed before the run, `git -C ~/claude-vault/Claude-Memory diff concepts` shows what changed in existing concepts.
+`git -C ~/claude-vault/Claude-Memory status --short concepts` also lists new files.
