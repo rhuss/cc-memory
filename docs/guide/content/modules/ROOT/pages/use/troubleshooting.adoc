@@ -296,7 +296,7 @@ bash -c "$(jq -r '.hooks.SessionEnd[]?.hooks[]?.command // empty' ~/.claude/sett
 No output means that no hook is registered.
 
 . If the answers differ, make sure that they are not one folder with two names, because `~/claude-vault` can be a link.
-If `[ ~/notes/Claude-Memory -ef ~/claude-vault/Claude-Memory ] && echo same` prints `same`, there is nothing to repair, so stop here and delete nothing.
+If `[ ~/notes/Claude-Memory -ef ~/claude-vault/Claude-Memory ] && echo same` prints `same`, there is nothing to repair, so stop here.
 The second folder is `~/notes` in this example.
 
 . Set `OBSIDIAN_VAULT` only in the `env` block of `~/.claude/settings.json`.
@@ -318,19 +318,8 @@ The `n` keeps files that already exist in the new folder.
 
 . Run `/memory:sync --force`, which copies all memories and writes the index of the vault again.
 
-. The old folder can also hold the last copies of memories that were deleted.
-List what is only there, and the concepts and insights that differ:
-+
-[source,bash]
-----
-diff -rq ~/notes/Claude-Memory ~/claude-vault/Claude-Memory |
-  grep -E "^Only in $HOME/notes|^Files .*/(concepts|insights)/"
-----
-+
-Copy what you want to keep.
-
-The list does not show memories that are in both folders with different text, so keep the old `Claude-Memory` if you are not sure.
-If you delete it, never delete the folder around it if that holds your own notes.
+Keep the old `Claude-Memory` folder as an archive and do not delete it.
+It can hold the last copies of memories that you deleted, and other versions of your concepts.
 
 == A deleted memory is still in the vault
 
