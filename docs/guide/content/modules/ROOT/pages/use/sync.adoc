@@ -8,6 +8,7 @@
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,53-80,101-124,237-245,282-306,313-355,362-388
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:395-431,438-559,572-603,610-641,648-659,666-678,780-841,899
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:1032-1049,1073-1082,1211-1258,1265-1294,1301-1326
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1089-1127
 // url:https://code.claude.com/docs/en/hooks
 
 The `SessionEnd` hook of cc-memory copies your memories to the vault whenever a session ends, so on most days you do nothing.
@@ -79,12 +80,13 @@ Memories that are `questioned` are left out.
 
 |`contexts`
 |The script found out which skills you used.
-It needs the variable `CLAUDE_SKILL_INVOCATIONS` or transcripts in `~/.local/share/cc-deck/transcripts/` for that, and writes nothing without them.
+It needs the variable `CLAUDE_SKILL_INVOCATIONS` or transcripts of the tool cc-deck in `~/.local/share/cc-deck/transcripts/` for that, and writes nothing without them.
 |===
 
 xref:overview/memory-lifecycle.adoc[The life cycle of a memory] explains the first two rows.
 
 Outside your memories, the sync also keeps the `Knowledge` section in `MEMORY.md` up to date, see xref:overview/how-it-works.adoc[How cc-memory works].
+It can also leave a hint in `~/.claude/MEMORY.md` that suggests a distillation.
 
 In the vault, the copies are in `~/claude-vault/Claude-Memory/<project>/`, unless you chose another folder.
 Each one gets a front matter of its own, with tags and the name of the project.

@@ -106,15 +106,18 @@ xref:overview/how-it-works.adoc[How cc-memory works] follows the whole cycle ste
 Auto memory needs no setup, and cc-memory does not replace it.
 The plugin costs you an installation, a hook in your settings, and commands that you run now and then.
 In return, old memories come up for review, and patterns across projects become visible.
-If you can already put a rule for all projects into one sentence, write it into `~/.claude/CLAUDE.md` instead, because a concept helps with patterns you have not noticed.
 This pays off when you work in several projects and collect memories faster than you can review them.
+
+A rule for all projects that you can already put into one sentence needs no plugin: write it into `~/.claude/CLAUDE.md`.
+A concept helps with patterns you have not noticed.
+
 If you stop using the plugin, your memories and the vault are still Markdown files on your machine that you can read.
 
 == Ways to use it
 
 The usual way is to install the plugin from its marketplace, a catalog of plugins, and to let the sync write to the default folder.
 xref:use/install.adoc[Install cc-memory] shows this, and also the installation from source.
-If you already keep notes in a folder of your own, for example in Obsidian, cc-memory can write to a subfolder there, see xref:adapt/configuration.adoc#use-another-folder[Use another folder].
+If you already keep notes in a folder of your own, for example in Obsidian, cc-memory can write to a subfolder there, see xref:use/install.adoc#vault[Choose the vault folder].
 
 You do not have to use every command.
 The sync alone gives you the vault and marks old memories, while concepts need `/memory:distill`.
@@ -129,13 +132,14 @@ Four things can influence your decision:
 It can mark a memory that is still true, and it marks nothing in a project whose memories keep changing.
 * In `/memory:lint` and `/memory:distill`, Claude reads the memories of all projects.
 If they are too many for one session, a distillation stops and suggests that you go topic by topic.
-* `/memory:distill` merges duplicates and shortens long memories without asking, and there is no undo.
-Make the backup described in xref:use/distill.adoc[Distill concepts] before you run it.
+* `/memory:distill` merges duplicates, deletes the extra files, and shortens long memories without asking, and there is no undo.
+xref:use/distill.adoc#save-your-memories-first[Save your memories first] shows how to make a backup.
 
 == Where to go next
 
-* *Developer*: xref:use/install.adoc[install cc-memory], and then follow xref:use/first-weeks.adoc[Your first weeks].
-* *Experienced user*: read xref:overview/how-it-works.adoc[How cc-memory works] first, because it explains what the settings act on.
-Then continue with xref:adapt/configuration.adoc[Configure cc-memory].
+* *Developer*: continue with xref:use/index.adoc[Use cc-memory].
+Its first step is the installation, and its second one a walk through your first weeks.
+* *Experienced user*: continue with xref:adapt/index.adoc[Adapt cc-memory].
+If you do not know yet what the sync does, read xref:overview/how-it-works.adoc[How cc-memory works] before.
 
 include::partial$baseline-note.adoc[]

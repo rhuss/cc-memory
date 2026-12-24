@@ -76,7 +76,7 @@ The sync changes only its own line.
 |Nobody
 |No need to
 
-|`~/.claude/eval/eval-<time>.json`
+|`~/.claude/eval/eval-<date>-<time>.json`
 |Report of an evaluation
 |The evaluation
 |The evaluation, with `--compare`

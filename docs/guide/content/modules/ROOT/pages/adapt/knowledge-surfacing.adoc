@@ -29,7 +29,7 @@ It also finds this text inside a heading of your own, such as `+### Knowledge of
 
 == What the line is made of
 
-The front matter of a concept supplies the text:
+The front matter of a concept supplies the text, and xref:reference/files.adoc#concept[Concept file] lists all its fields:
 
 [source,yaml]
 ----
@@ -130,7 +130,7 @@ If the project has no memory that fits, an insight is the better place, because 
 To hide a concept in all projects without deleting it, set `status: retired`.
 The sync leaves out `retired`, `questioned`, and `merged` concepts, except when a broader concept names them.
 Here, too, delete the section by hand in projects without another entry.
-The sync does not look at the status of an insight.
+For an insight, the status does not remove the line.
 
 [#contexts]
 == Say for which kind of work a concept matters

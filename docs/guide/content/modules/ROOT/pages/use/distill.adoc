@@ -240,7 +240,7 @@ grep -l 'look-before-you-change' ~/.claude/projects/*/memory/MEMORY.md
 [#restore]
 == Get a memory back
 
-Replace the name of the archive and the path of the memory in these commands with yours.
+Replace the name of the archive, the path of the memory, and, if you chose another one, the vault folder in these commands with yours.
 
 . List your archives, and find the path of the memory in one of them:
 +

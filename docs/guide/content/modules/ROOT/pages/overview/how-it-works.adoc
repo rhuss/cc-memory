@@ -118,13 +118,13 @@ In `/memory:triage`, `/memory:lint`, and `/memory:distill`, Claude reads your me
 
 |`/memory:triage`
 |Goes through the questioned memories.
-It confirms old feedback by itself when the text names no version, year, or temporary situation, and asks you whether to keep or delete the rest.
+It confirms old feedback by itself unless the text contains an expression from a fixed list, such as `v2`, `2026`, or "for now", and asks you whether to keep or delete the rest.
 
 |`/memory:lint`
 |Reports contradictions, isolated memories, and missing topics, and changes nothing unless you agree.
 
 |`/memory:distill`
-|Merges duplicates and shortens wordy memories without asking, asks you about contradictions, and writes concepts.
+|Merges duplicates, deletes the extra files, and shortens wordy memories without asking, asks you about contradictions, and writes concepts.
 
 |`/memory:insight`
 |Writes an insight from the current session, if the finding is general enough.

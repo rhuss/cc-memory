@@ -122,7 +122,7 @@ It prints the folder that the script of the hook would use, and changes nothing.
 [source,bash]
 ----
 bash -c "$(jq -r '.hooks.SessionEnd[]?.hooks[]?.command // empty' ~/.claude/settings.json |
-  grep sync-memory-to-obsidian) --output-dir"
+  grep sync-memory-to-obsidian | sed 's/$/ --output-dir/')"
 ----
 // expect: contains "/notes/Memories"
 

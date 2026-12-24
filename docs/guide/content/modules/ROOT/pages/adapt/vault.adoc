@@ -22,6 +22,9 @@
 The vault is the folder where cc-memory collects your notes from all projects.
 It holds copies of your memories, which the xref:use/sync.adoc[sync] overwrites, and concepts and insights, which exist nowhere else.
 By default it is `~/claude-vault`, and cc-memory writes to its subfolder `Claude-Memory`.
+The commands on this page use these defaults.
+If you set `OBSIDIAN_VAULT` or `MEMORY_OUTPUT_DIR`, replace `~/claude-vault` and `Claude-Memory` with your folders, also in the check at the end.
+xref:reference/files.adoc[Files and front matter] describes every file and field.
 
 == What you may edit
 
@@ -199,7 +202,8 @@ The sync then leaves the old line, so delete that `Knowledge` section by hand, s
 
 If `~/notes` already had a `Claude-Memory` folder in step 1, a sync has written there before the move.
 First look where the old folder is: if `~/claude-vault` is already a link to `~/notes`, replace it in the next commands with the folder it pointed to before, or you would move the new folder away.
-Copy your concepts and insights to it, and move the old folder out of the way:
+Then copy your concepts and insights to it, and move the old folder out of the way.
+Choose another name if `~/Claude-Memory-old` already exists:
 
 [source,bash]
 ----

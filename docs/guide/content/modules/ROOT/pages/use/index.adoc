@@ -43,9 +43,8 @@ When a session ends, Claude Code starts a script of cc-memory.
 This _sync_ needs no input from you:
 
 * It copies new and changed memories to the vault.
-* It updates a counter and a date in the front matter of your memories, the block of fields at the top of each file.
-They show when there was last a new or changed memory in the project, not whether Claude used a particular one.
 * It marks memories that may be out of date as `questioned`, but does not delete them.
+For this, it keeps a counter and a date in each memory.
 * It adds a line about each concept to `MEMORY.md`, the index of a project's memories, in the projects the concept comes from.
 Claude Code loads the beginning of this file when a session starts, so Claude can open the concept when it fits the task.
 
@@ -63,7 +62,7 @@ None of them has a fixed schedule, so the table shows when each one is useful:
 
 |xref:use/sync.adoc[`/memory:sync`]
 |You do not want to wait for the end of the session, or you updated the plugin.
-|A vault that is up to date, and a warning if the hook for the automatic sync is missing or belongs to another version of the plugin.
+|A vault that is up to date, and a warning if the hook, the entry in your settings that starts the automatic sync, is missing or belongs to another version of the plugin.
 
 |xref:use/triage.adoc[`/memory:triage`]
 |The sync has marked memories as `questioned`.
@@ -89,7 +88,8 @@ With the next sync, the projects named in it get a line in their `MEMORY.md`, as
 ====
 `/memory:triage` and `/memory:distill` can delete memory files, and there is no undo.
 The triage deletes a memory when you choose *Delete*.
-A distillation merges duplicates and shortens long memories without asking you, so make the backup described in xref:use/distill.adoc[Distill concepts] first.
+A distillation merges duplicates, deletes the extra files, and shortens long memories without asking you.
+xref:use/distill.adoc#save-your-memories-first[Save your memories first] shows how to make a backup.
 ====
 
 == When something is wrong

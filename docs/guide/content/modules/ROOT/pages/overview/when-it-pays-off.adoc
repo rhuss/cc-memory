@@ -85,7 +85,7 @@ In `/memory:lint` and `/memory:distill`, Claude reads the memories of all projec
 If distill cannot fit them into one session, Claude is told to stop and suggest a single subject.
 * *Risk.*
 `/memory:distill` deletes duplicates and shortens long memories without asking, and there is no undo.
-Make the backup described in xref:use/distill.adoc[Distill concepts] before each run.
+Make a backup before each run, see xref:use/distill.adoc#save-your-memories-first[Save your memories first].
 
 == What it does not solve
 

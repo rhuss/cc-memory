@@ -138,7 +138,8 @@ After *Show* you have to choose *Keep* or *Delete*, so choose *Skip remaining* f
 If you are unsure about one, look into your code or open the memory file before you answer.
 You can also choose *Skip remaining* and run the triage again later, because undecided memories stay on the list.
 
-*Keep* says "this is still true", and with the default settings the sync will not question the memory again for 60 days.
+*Keep* says "this is still true", and with the default settings the sync will not question the memory again for at least 60 days.
+After that it can, if no memory of the project has changed in the meantime.
 Do not choose it only to get rid of the question.
 If only a part of a memory is wrong, choose *Keep* and then correct the text in the file.
 
@@ -205,4 +206,4 @@ Two traces stay behind:
 It now points to a missing file, so delete the line by hand.
 * The copy in the vault and its entry in the index, which still says `questioned`.
 You can keep the copy to look the memory up later.
-If you do not want it, xref:use/sync.adoc[Sync your memories] shows how to remove it under "Copies of deleted memories".
+If you do not want it, xref:use/sync.adoc#copies-of-deleted-memories[Copies of deleted memories] shows how to remove it.

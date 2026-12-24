@@ -76,8 +76,8 @@ The sync copies memories in one direction, from there to the vault, so an edit t
 Concepts and insights are the other way round: their originals are in the vault, so edit them there.
 
 *Keep your settings out of the plugin folder.*
-If you installed cc-memory from the marketplace, Claude Code keeps each version of it in a folder of its own.
-After an update, your edits to its `config.yaml` or a script are still in the old folder, which Claude Code deletes later.
+If you installed cc-memory from the marketplace, the usual way, Claude Code keeps each version of it in a folder of its own.
+After an update, your edits to its settings file `config.yaml` or to a script are still in the old folder, which Claude Code deletes later.
 Variables in `~/.claude/settings.json` are not part of that folder, so they still apply.
 The hook, the entry in the same file that starts the sync, still points to the old version after an update, so xref:use/install.adoc#update[renew it with `/memory:sync`].
 If you want to change the code of the plugin, xref:use/install.adoc#from-source[install it from source].

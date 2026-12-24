@@ -143,6 +143,7 @@ Set the variable in the `env` block of `~/.claude/settings.json`, because Claude
 Keep what is already in the file.
 If it has an `env` block, add only the line with `OBSIDIAN_VAULT` to it, because a second `env` block would replace the first one.
 The folder has to exist here too.
+Write a space in the path as it is, without a backslash.
 Your terminal does not know this variable, so replace `~/claude-vault` with your folder in the commands on this page.
 xref:adapt/configuration.adoc[Configure cc-memory] has the details and the other settings.
 
@@ -268,6 +269,9 @@ The sync marks old memories as `questioned`, but outside its commands the plugin
 The cc-memory repository has instructions for that in its `CLAUDE.md`.
 Claude Code does not load this file with the plugin.
 To use the instructions in all your projects, copy them into your own `~/.claude/CLAUDE.md`, which Claude reads at the start of every session.
+
+The first section tells Claude to delete memories that are no longer valid, and it does not tell Claude to ask you first.
+Leave that paragraph out if you want to decide yourself.
 
 Open link:{cc-memory-blob}/CLAUDE.md[CLAUDE.md of cc-memory], switch to the raw view, and copy the sections you want:
 

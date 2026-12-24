@@ -2,6 +2,7 @@
 
 // Sources:
 // url:https://code.claude.com/docs/en/memory
+// cc-memory:CLAUDE.md:15-22
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:101-124,270-275,313-355,395-431,463-532
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-603,610-641,648-659,666-735,742-770,780-841
 // cc-memory:memory/skills/triage/SKILL.md:44-58,60-96,109-145,156-162
@@ -30,7 +31,7 @@ The sync only moves memories from active to `questioned`.
 It never takes the mark away and never deletes a memory.
 For that you run a command or edit the file yourself.
 
-This picture shows all ways between the states, and the sections below explain them:
+This picture shows how the sync and the commands move a memory between the states, and the sections below explain it:
 
 image::02-memory-lifecycle.svg["States of a memory: the sync or lint turns an active memory into a questioned one, triage or an edit by hand makes it active again, triage and distill can delete it, and the copy in the vault stays",role=expand]
 
@@ -141,6 +142,7 @@ The sync does not read a date that is indented below `metadata:`, and treats the
 You remove a memory you no longer need by deleting its file, and then Claude can no longer open it.
 `/memory:triage` does this when you choose *Delete*.
 `/memory:distill` does it when you decide to delete one of two contradicting memories, and without asking for duplicates it has merged.
+If you copied the xref:use/install.adoc#instructions[optional instructions] into your `CLAUDE.md`, Claude can also delete a memory that is no longer valid while you work.
 Neither command is told to remove the line of the memory in `MEMORY.md`, so look there afterwards and delete a leftover line.
 
 The copy in the vault stays, because the sync only adds and updates copies and never removes one.

@@ -7,6 +7,7 @@
 // cc-memory:Makefile:10-15,28-29
 // cc-memory:memory/scripts/register-hook.sh:2-8,12-34
 // cc-memory:memory/skills/sync/SKILL.md:17-63,65-72
+// cc-memory:memory/skills/distill/SKILL.md:316-328
 // cc-memory:memory/skills/insight/SKILL.md:56-93
 // cc-memory:memory/knowledge/config.yaml:4-6
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,53-91,101-124,176-230,237-245,282-308,395-431,438-559
@@ -160,6 +161,7 @@ The script could not register the hook, and `settings.json` stays as it was.
 With `not found`, the file does not exist.
 With `not readable as JSON`, it has a syntax error, or `jq` is not installed.
 `jq . ~/.claude/settings.json` tells you which.
+If `jq` is missing, install it and run `/memory:sync` again.
 xref:use/install.adoc#if-the-registration-fails[If the registration fails] has the next steps.
 
 Do not copy `settings.json.before-cc-memory` over your settings.
@@ -245,8 +247,11 @@ If there is one in `concepts` or `insights` in the vault, open it and compare:
 Upper and lower case do not matter.
 |Correct the name in `source-projects`, or in the section "Membership" of the concept
 
-|The concept has the status `questioned` or `merged`
-|See xref:use/distill.adoc#later[Later runs]
+|The concept has the status `questioned`
+|Name memories from at least two projects under "Membership" and set `status` to `active`, otherwise the next distillation can delete the concept.
+
+|The concept has the status `merged`
+|Use the concept that is named in `superseded-by`.
 
 |The file has no `name`
 |Add it

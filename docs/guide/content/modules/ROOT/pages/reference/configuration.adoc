@@ -173,7 +173,7 @@ If it is empty, the sync looks at <<fixed,transcripts of cc-deck>> instead.
 
 The file is `knowledge/config.yaml` in the folder of the plugin, and `memory/knowledge/config.yaml` in the repository.
 With an installation from the marketplace, an update brings a new file, and your changes are no longer used.
-With an xref:use/install.adoc#from-source[installation from source], the file is in your clone and keeps them.
+With an xref:use/install.adoc#from-source[installation from source], the file is in your clone and keeps them, but run `make install` after each change.
 
 [cols="4,3,2,5"]
 |===

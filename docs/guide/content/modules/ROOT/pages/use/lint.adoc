@@ -226,7 +226,7 @@ For the rest, you choose between keeping and deleting.
 
 |xref:use/distill.adoc[`/memory:distill`]
 |You have many similar memories, or want to find patterns across projects.
-|It merges duplicates and shortens wordy memories without asking.
+|It merges duplicates, deletes the extra files, and shortens wordy memories without asking.
 It asks you about contradictions, and writes concepts to the vault.
 |===
 

@@ -27,7 +27,9 @@ ls "$EVAL"
 ----
 // expect: contains "/scripts/eval-memory.py"
 +
+After an xref:use/install.adoc#from-source[installation from source], set `EVAL` to `memory/scripts/eval-memory.py` in your clone instead.
 The other commands use `$EVAL`, so stay in this terminal.
+xref:reference/commands.adoc#evaluation-script[Evaluation script] lists all options.
 If you set `OBSIDIAN_VAULT` or `MEMORY_OUTPUT_DIR` in `settings.json`, export the same values here, otherwise the script does not find your concepts.
 
 . Run the script, which does not start Claude for this:
@@ -167,7 +169,10 @@ If your vault is another folder, change the path:
 ----
 rm -rf ~/.claude/eval/cc-memory ~/.claude/projects/*--claude-eval-cc-memory-project
 rm -f ~/claude-vault/Claude-Memory/project/feedback_{kelvin_only,kraken_variable,pineapple_errors}.md
+rmdir ~/claude-vault/Claude-Memory/project
 ----
+
+If `rmdir` reports that the folder is not empty, you have a project of your own with this name, and nothing else is removed.
 
 Then run `/memory:sync --force`, which writes the index of the vault again.
 
@@ -189,7 +194,7 @@ After Ctrl+C, the script renames the folder back itself.
 If it was killed, the next evaluation does so at its start, but only if the project has no new `memory` folder.
 If both folders exist, the next test of this project deletes `memory.disabled` with your memories, so save them first.
 
-. Copy the folder to a new place, here for `shop-api`, and bring back the missing memories from there.
+. Copy the folder to a new place that does not exist yet, here for `shop-api`, and bring back the missing memories from there.
 Files that are already in `memory` stay as they are:
 +
 [source,bash]
