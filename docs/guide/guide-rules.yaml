@@ -93,3 +93,32 @@ rules:
     forbid:
       - 'yq-over-jq'
       - 'celsius'
+  - glob: "content/modules/ROOT/pages/adapt/index.adoc"
+    require:
+      - 'xref:adapt/configuration\.adoc'
+      - 'xref:adapt/vault\.adoc'
+      - 'xref:adapt/evaluation\.adoc'
+  - glob: "content/modules/ROOT/pages/reference/commands.adoc"
+    require:
+      - '--recreate-fixture'
+      - '--layer'
+      - 'CLAUDE_CODE_SIMPLE'
+      - 'check-hook'
+    forbid:
+      - 'yq-over-jq'
+  - glob: "content/modules/ROOT/pages/reference/configuration.adoc"
+    require:
+      - 'MEMORY_OUTPUT_DIR'
+      - 'PROJECT_INACTIVITY_DAYS'
+      - 'EVAL_CC_MEMORY_DIR'
+      - 'wikilink_scan_dirs'
+  - glob: "content/modules/ROOT/pages/reference/files.adoc"
+    require:
+      - 'referenced-count'
+      - 'questioned-reason'
+      - 'membership-count'
+      - '\.last-distill'
+  - glob: "content/modules/ROOT/pages/overview/when-it-pays-off.adoc"
+    require:
+      - 'CLAUDE\.md'
+      - 'xref:use/install\.adoc'
