@@ -61,3 +61,8 @@ rules:
       - 'Obsidian vault not found'
       - '--output-dir'
       - '^Check:'
+  - glob: "content/modules/ROOT/pages/use/index.adoc"
+    require:
+      - 'xref:use/install\.adoc'
+      - 'xref:use/first-weeks\.adoc'
+      - 'xref:use/troubleshooting\.adoc'

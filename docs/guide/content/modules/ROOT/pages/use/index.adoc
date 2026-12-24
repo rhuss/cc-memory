@@ -1,6 +1,96 @@
 = Use cc-memory
-:guide-no-sources:
 
-// STUB
+// Sources:
+// why:problem@d010d8bc
+// why:outcome@41930a3e
+// why:use-cases@d0c44b88
+// url:https://code.claude.com/docs/en/memory
+// url:https://code.claude.com/docs/en/hooks
+// cc-memory:README.md:1-5,59,141-145,194-196,217-221
+// cc-memory:memory/scripts/register-hook.sh:2-8
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:31-37,237-245,285-308,395-431,438-559,610-641,648-659
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:666-770,780-841,954-1049,1073-1082
+// cc-memory:memory/skills/sync/SKILL.md:17-63,65-84
+// cc-memory:memory/skills/triage/SKILL.md:44-60,109-154
+// cc-memory:memory/skills/lint/SKILL.md:14-43,70-74
+// cc-memory:memory/skills/distill/SKILL.md:61-76,87-120,150-164,176-194
+// cc-memory:memory/skills/insight/SKILL.md:15-54,83-93
 
-This page is not written yet.
+You correct Claude in one project, and in the next one it makes the same mistake again.
+Claude Code does take notes while you work, but it keeps them separately for each project.
+After some months you have a pile of notes, and no idea which ones still hold.
+
+In this section you set up cc-memory, a plugin for Claude Code that looks after these notes, called _memories_, in all your projects.
+This is what changes for you:
+
+* Memories that may be out of date come up for review.
+* A rule that you taught Claude in several projects can become one _concept_, and Claude sees it at the start of a session in each of them.
+* Copies of your memories are in one folder, the _vault_, where you can read and search them.
+
+== Start here
+
+. xref:use/install.adoc[Install cc-memory].
+You add the plugin, choose a folder for the vault, and run one command that sets up the rest.
+. Read xref:use/first-weeks.adoc[Your first weeks].
+It follows an example from the first sync to the first concept, and shows when there is something for you to do.
+
+If you work on a single project with about a dozen memories, what Claude Code does on its own is probably enough.
+xref:overview/when-it-pays-off.adoc[When cc-memory pays off] helps you decide.
+
+== What runs by itself
+
+When a session ends, Claude Code starts a script of cc-memory.
+This _sync_ needs no input from you:
+
+* It copies new and changed memories to the vault.
+* It keeps a counter and a date of last use in the front matter of your memories, the block of fields at the top of each file.
+* It marks memories that may be out of date as `questioned`, but does not delete them.
+* It adds a line about each concept to the `MEMORY.md` of the projects the concept comes from.
+Claude Code loads the beginning of this file when a session starts, so Claude can open the concept when it fits the task.
+
+xref:overview/how-it-works.adoc[How cc-memory works] describes all steps.
+
+== What you run now and then
+
+The script compares dates and copies files, but it cannot tell whether a memory is still true or whether two memories say the same.
+Claude can judge that, or ask you, when you type one of these commands in a session.
+None of them has a fixed schedule:
+
+[cols="2,3,4"]
+|===
+|Command |When |What you get
+
+|xref:use/sync.adoc[`/memory:sync`]
+|You do not want to wait for the end of the session, or you updated the plugin.
+|A vault that is up to date, and a warning if the automatic sync is not set up correctly.
+
+|xref:use/triage.adoc[`/memory:triage`]
+|The sync has marked memories as `questioned`.
+|A decision about the marked memories.
+Claude confirms feedback that looks like a lasting rule, and asks you whether to keep or delete the rest.
+
+|xref:use/distill.adoc[`/memory:distill`]
+|Memories in several projects sound alike.
+|Fewer duplicates, and a concept if Claude finds a shared pattern.
+
+|xref:use/lint.adoc[`/memory:lint`]
+|You suspect that memories contradict each other.
+|A report about contradictions, memories without links, and topics that no memory covers as a whole.
+
+|xref:use/insight.adoc[`/memory:insight`]
+|A session led to a conclusion that also helps in other projects.
+|An _insight_, a note with this conclusion in the vault, or the reason why Claude did not write one.
+The projects named in it get a line in their `MEMORY.md`, as for a concept.
+|===
+
+[CAUTION]
+====
+`/memory:triage` and `/memory:distill` can delete memory files, and there is no undo.
+The triage deletes a memory when you choose *Delete*.
+A distillation merges duplicates and shortens long memories without asking you, so make the backup described in xref:use/distill.adoc[Distill concepts] first.
+====
+
+== When something is wrong
+
+xref:use/troubleshooting.adoc[Troubleshooting] is sorted by symptom, for example when no sync runs at the end of a session or a memory is missing in the vault.
+The sync writes a log to `~/.claude/logs/`, so look there first.
