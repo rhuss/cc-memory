@@ -1,0 +1,293 @@
+# Upstream findings collected by cc-guide runs; file them with /guide:upstream.
+findings:
+- id: UF-1
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/scripts/eval-memory.py:273-273
+    quote: shutil.rmtree(disabled_dir)
+  summary: A run that starts a probe deletes memory.disabled, which holds the real
+    memories after a killed run when a new memory folder exists.
+  evidence: toggle_memory calls rmtree on memory.disabled before the rename; recover_disabled_memory
+    only restores when no memory folder exists. Reproduced in a container.
+  status: collected
+- id: UF-2
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/scripts/eval-memory.py:283-283
+    quote: shutil.rmtree(memory_dir)
+  summary: Putting the old memory folder back deletes a memory folder that appeared
+    during the probe.
+  evidence: toggle_memory removes memory_dir before it renames memory.disabled. Reproduced
+    in a container.
+  status: collected
+- id: UF-3
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/scripts/sync-memory-to-obsidian.py:1041-1045
+    quote: "if \"## Knowledge\" in text:\n        existing = text[text.index(\"##\
+      \ Knowledge\"):]\n        if existing.rstrip() == new_section.rstrip():\n  \
+      \          return\n        text = text[:text.index(\"## Knowledge\")]"
+  summary: The sync replaces everything from the first text '## Knowledge' to the
+    end of MEMORY.md, also when it is part of a heading such as '### Knowledge of
+    the shop' or when index lines follow it.
+  evidence: 'A substring search and a cut to the end of the file. Reproduced: own
+    headings and index lines below are lost.'
+  status: collected
+- id: UF-4
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/.claude-plugin/plugin.json:3-3
+    quote: '"version": "0.3.0",'
+  summary: The version is still 0.3.0 after the fixes for the hook and the vault,
+    so existing 0.3.0 installations do not get them through an update.
+  evidence: Claude Code compares the computed version with the installed one (https://code.claude.com/docs/en/plugins/loading,
+    Versions and updates). The marketplace entry also says 0.3.0.
+  status: collected
+- id: UF-5
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/scripts/sync-memory-to-obsidian.py:419-419
+    quote: output_dir = output_base / project_name
+  summary: Two repositories with the same folder name share one vault folder, and
+    copies with the same file name overwrite each other without a message.
+  evidence: The output folder is only the repository name, see extract_project_name.
+    Reproduced in a container.
+  status: collected
+- id: UF-6
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/scripts/sync-memory-to-obsidian.py:1080-1080
+    quote: 'if short_name in knowledge_map:'
+  summary: A project that loses its last concept or insight keeps its old Knowledge
+    section.
+  evidence: Only projects that are in the knowledge map are rewritten. Reproduced
+    in a container.
+  status: collected
+- id: UF-7
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/scripts/sync-memory-to-obsidian.py:994-994
+    quote: 'if not child_file.is_file():'
+  summary: A questioned or merged concept still gets a Knowledge line through the
+    generalizes field of a broader concept.
+  evidence: The loop checks that the child file exists but not its status, unlike
+    the first loop.
+  status: collected
+- id: UF-8
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/scripts/sync-memory-to-obsidian.py:1101-1101
+    quote: 'if md.stat().st_mtime > distill_ts:'
+  summary: The hint for a distillation counts files by modification time, so the sync's
+    own front matter edits count as new memories.
+  evidence: update_activation_fields rewrites every memory of a changed project; the
+    final sync of a distillation also runs after .last-distill is set, so the hint
+    can return right after a run.
+  status: collected
+- id: UF-9
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/scripts/sync-memory-to-obsidian.py:566-566
+    quote: STALENESS_VALIDATION_DAYS = int(os.environ.get("STALENESS_VALIDATION_DAYS",
+      "90"))
+  summary: A threshold variable that is not a whole number stops every sync, --output-dir,
+    and the evaluation, without a log line.
+  evidence: int() runs at import time, before the logging is set up. The same holds
+    for the other thresholds and CONTEXTS_MAX_TAGS_PER_ENTRY.
+  status: collected
+- id: UF-10
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/scripts/sync-memory-to-obsidian.py:379-379
+    quote: 'if title in body:'
+  summary: Links to vault notes are also set inside words and addresses, for example
+    '[[migration]]s/'.
+  evidence: A plain substring test without word boundaries. Reproduced in a container.
+  status: collected
+- id: UF-11
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/scripts/eval-memory.py:2084-2084
+    quote: 'lp.probe_name: lp for lp in previous.layered_probes'
+  summary: --compare never compares the synthetic probes and always reports no regressions
+    for them.
+  evidence: load_previous_report does not rebuild layered_probes, so the condition
+    in line 2082 is never true for a loaded report.
+  status: collected
+- id: UF-12
+  source: cc-memory
+  kind: dead-config
+  locations:
+  - ref: memory/knowledge/config.yaml:17-17
+    quote: 'staleness:'
+  summary: No code reads the block staleness; the sync takes the thresholds only from
+    environment variables.
+  evidence: No occurrence of these keys in memory/scripts; the comment at the top
+    of the file says that variables override the values.
+  status: collected
+- id: UF-13
+  source: cc-memory
+  kind: dead-config
+  locations:
+  - ref: memory/knowledge/config.yaml:12-12
+    quote: 'wikilink_scan_dirs:'
+  summary: No code reads wikilink_scan_dirs; the sync has the two folders built in.
+  evidence: memory/scripts/sync-memory-to-obsidian.py:306 sets WIKILINK_DIRS.
+  status: collected
+- id: UF-14
+  source: cc-memory
+  kind: dead-config
+  locations:
+  - ref: memory/knowledge/config.yaml:62-62
+    quote: 'max_tags_per_entry: 5'
+  summary: max_tags_per_entry and CONTEXTS_MAX_TAGS_PER_ENTRY have no effect; an entry
+    always shows at most five tags.
+  evidence: _format_context_hint is called with its own default of 5.
+  status: collected
+- id: UF-15
+  source: cc-memory
+  kind: dead-config
+  locations:
+  - ref: memory/scripts/sync-memory-to-obsidian.py:1159-1159
+    quote: '".claude/plugins/cache/memory-plugin-development/memory/*/knowledge/config.yaml"'
+  summary: The block contexts is read only from the cache of the development marketplace,
+    so an installation from the marketplace cannot change it.
+  evidence: The glob names memory-plugin-development; sorted() also puts 0.9.0 after
+    0.10.0.
+  status: collected
+- id: UF-16
+  source: cc-memory
+  kind: doc-drift
+  locations:
+  - ref: README.md:170-170
+    quote: 'After installing (either method), remove these sections from your global
+      `~/.claude/CLAUDE.md` if they exist. The plugin injects them automatically:'
+  summary: The README says that the plugin injects the CLAUDE.md sections, but it
+    ships no instructions that load.
+  evidence: The folder memory/ has no such mechanism, and a CLAUDE.md in a plugin
+    is not loaded (https://code.claude.com/docs/en/plugins-reference). A reader who
+    follows the advice loses the instructions.
+  status: collected
+- id: UF-17
+  source: cc-memory
+  kind: doc-drift
+  locations:
+  - ref: README.md:361-361
+    quote: '├── Review-Needed.base         # Obsidian Base view (optional, for Obsidian
+      users)'
+  summary: Nothing creates Review-Needed.base.
+  evidence: No other occurrence in memory/ or scripts/.
+  status: collected
+- id: UF-18
+  source: cc-memory
+  kind: stale-reference
+  locations:
+  - ref: README.md:490-490
+    quote: '| Synthetic | yq-over-jq, pineapple, celsius | Portable probes using a
+      self-contained test fixture. Test whether deliberate, unusual rules (prefer
+      yq over jq, use PINEAPPLE as error keyword, use Celsius) are picked up from
+      synthetic memories |'
+  summary: The README names the synthetic probes yq-over-jq, pineapple, and celsius;
+    the code has kraken-variable, pineapple, and kelvin.
+  evidence: memory/scripts/eval-memory.py:1181-1216.
+  status: collected
+- id: UF-19
+  source: cc-memory
+  kind: doc-drift
+  locations:
+  - ref: memory/skills/distill/SKILL.md:428-428
+    quote: '- Delete memories that are no longer valid. The Obsidian sync preserves
+      historical copies, so no information is lost. Do not keep dead memories with
+      status flags.'
+  summary: The vault does not preserve historical copies; it holds one copy per memory,
+    and each sync overwrites it.
+  evidence: sync_file writes the file anew. The same sentence is in README.md and
+    CLAUDE.md, where it justifies deleting memories.
+  status: collected
+- id: UF-20
+  source: cc-memory
+  kind: doc-drift
+  locations:
+  - ref: memory/skills/triage/SKILL.md:76-76
+    quote: '**Important**: `last-validated` MUST be at the top level in frontmatter
+      (not indented under `metadata:`). The staleness detection reads both locations,
+      but writing at top-level ensures consistent behavior.'
+  summary: The staleness detection reads last-validated only at the top level, not
+    in both locations.
+  evidence: check_staleness uses fm.get('last-validated').
+  status: collected
+- id: UF-21
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: memory/skills/triage/SKILL.md:144-144
+    quote: rm "$file"
+  summary: Deleting a memory leaves its line in MEMORY.md.
+  evidence: The step is only rm; the merge step of the distill skill has the same
+    gap.
+  status: collected
+- id: UF-22
+  source: cc-memory
+  kind: naming-ux
+  locations:
+  - ref: memory/skills/distill/SKILL.md:74-74
+    quote: 2. Delete each duplicate file with `rm` via Bash.
+  summary: Duplicates from different projects are merged without a question, so one
+    project loses the rule.
+  evidence: Claude Code loads only the index of the current project, and the merged
+    memory is in one of them.
+  status: collected
+- id: UF-23
+  source: cc-memory
+  kind: naming-ux
+  locations:
+  - ref: memory/skills/insight/SKILL.md:62-62
+    quote: 'description: {the transferable principle in one sentence}'
+  summary: The template leaves description without quotes, so a colon followed by
+    a space makes the insight unreadable for the sync.
+  evidence: yaml.safe_load fails, the file is skipped with 'Malformed YAML' in the
+    log.
+  status: collected
+- id: UF-24
+  source: cc-memory
+  kind: bug
+  locations:
+  - ref: scripts/check-hook.sh:18-18
+    quote: if [[ -x "$CMD" ]]; then
+  summary: make check-hook warns 'Script not found' for a correct hook.
+  evidence: The test uses the whole command including 'uv run' as a file name. Reproduced
+    in a container.
+  status: collected
+- id: UF-25
+  source: cc-memory
+  kind: doc-drift
+  locations:
+  - ref: memory/skills/sync/SKILL.md:82-82
+    quote: '- Number of files synced (from script output)'
+  summary: The skill asks for the number of synced files from the script output, but
+    the script writes it only to the log.
+  evidence: memory/scripts/sync-memory-to-obsidian.py logs 'Synced %d files' and prints
+    nothing.
+  status: collected
+- id: UF-26
+  source: cc-memory
+  kind: naming-ux
+  locations:
+  - ref: memory/skills/lint/SKILL.md:20-20
+    quote: 1. **Scan all memory files** across `~/.claude/projects/*/memory/*.md`.
+      Exclude `MEMORY.md` index files.
+  summary: Lint and distill leave out memories in topic subfolders, which the sync
+    copies.
+  evidence: The pattern is memory/*.md, while _iter_memory_files uses rglob.
+  status: collected
