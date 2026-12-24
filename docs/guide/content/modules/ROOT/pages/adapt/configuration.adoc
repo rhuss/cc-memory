@@ -2,14 +2,14 @@
 
 // Sources:
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-33,282-307,395-431,438-452,493-528,535-554
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-569,595-641,648-659,666-735,742-770,777,942-955,972-975
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1089-1105,1134-1204,1211-1258,1265-1326
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-569,595-641,648-659,666-735,742-770,954-955
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1134-1204,1211-1258,1265-1326
 // cc-memory:memory/scripts/eval-memory.py:1057-1062,1660-1674
 // cc-memory:memory/knowledge/config.yaml:1-61
 // cc-memory:memory/skills/distill/SKILL.md:21-29,168,178
 // cc-memory:memory/skills/insight/SKILL.md:83-90
 // cc-memory:memory/skills/sync/SKILL.md:19-23,55-59,65-77
-// cc-memory:memory/skills/triage/SKILL.md:156-164
+// cc-memory:memory/skills/triage/SKILL.md:44-96,137-139,156-164
 // cc-memory:CLAUDE.md:50-52,74-78
 // cc-memory:Makefile:3-4,10-15
 // cc-memory:scripts/ensure-hook.sh:13-18,35
@@ -23,10 +23,10 @@ The settings most worth changing are the folder it writes to and the time after 
 For both you set environment variables in the settings of Claude Code.
 
 The plugin also has a file with settings, `knowledge/config.yaml`, but it is the wrong place for most changes.
-Claude Code installs each version of the plugin into a folder of its own with a new `config.yaml`, so your edits stay behind when you update.
-If you xref:use/install.adoc#from-source[installed from source], your edits stay in the clone.
+Claude Code installs each version of the plugin into a folder of its own with a new `config.yaml`, so an update leaves your edits in the old folder and no longer uses them.
+If you xref:use/install.adoc#from-source[installed from source], the file is in your clone and keeps your edits.
 Run `make install` after each one, because the hook can run a copy of the plugin and not the clone itself.
-Some keys in the file have no effect at all, see <<no-effect,Settings without effect>>.
+Not every key in the file has an effect, see <<no-effect,Settings without effect>>.
 
 All variables and keys with their defaults are in the xref:reference/configuration.adoc[Configuration reference].
 
@@ -40,7 +40,7 @@ Nearly all settings belong to this script:
 * `/memory:insight` and `/memory:distill` ask the sync script for the folder.
 `/memory:distill` also reads the name of the folder for concepts from `config.yaml`.
 * The evaluation takes the folder from the sync script, and has two variables of its own, see xref:adapt/evaluation.adoc[Measure the effect].
-* `/memory:lint` and `/memory:triage` have no settings.
+* `/memory:lint` and `/memory:triage` have no settings of their own, but triage runs the sync at the end.
 
 [#variables]
 == Set a variable
@@ -93,7 +93,7 @@ The folder has to exist.
 * `MEMORY_OUTPUT_DIR` is the subfolder in the vault, by default `Claude-Memory`.
 The sync creates it.
 
-For the vault alone, a link named `~/claude-vault` does the same without a variable, see xref:use/install.adoc#vault[Choose the vault folder].
+xref:use/install.adoc#vault[Choose the vault folder] shows how to choose the vault without a variable.
 You need `MEMORY_OUTPUT_DIR` only if you want another name for the subfolder, or want it further down, as in `AI/Memories`.
 In this example, everything goes to `~/notes/Memories`:
 
@@ -114,7 +114,7 @@ The sync writes to a folder per project in it, for example `shop-api`, and overw
 ====
 
 For each of the two, the script takes the variable first, then `vault_path` or `output_dir` from the `config.yaml` next to it, then the built-in default.
-The commands and the evaluation do not work out the folder themselves but use the answer of the script, so they agree with it as long as they see the same variables.
+The commands and the evaluation do not work out the folder themselves but use the answer of the script, so they agree with it as long as they see the same variables and, if you set the folder in `config.yaml`, the same file.
 
 Check: ask Claude in a session to run this command.
 It prints the folder that the script of the hook would use, and changes nothing.
@@ -127,6 +127,7 @@ bash -c "$(jq -r '.hooks.SessionEnd[]?.hooks[]?.command // empty' ~/.claude/sett
 // expect: contains "/notes/Memories"
 
 The next sync copies all memories to the new folder.
+Like a first sync, it counts every memory that is not `questioned` as used today, so the 30 days of protection start again.
 Your concepts and insights stay in the old one, and you have to move them yourself, see xref:adapt/vault.adoc[Shape the memory vault].
 If you copied the xref:use/install.adoc#instructions[instructions for Claude] into your `CLAUDE.md`, change the path there as well.
 
@@ -147,40 +148,24 @@ A missing date counts as too old.
 
 |`STALENESS_ACTIVE_PROTECTION_DAYS`
 |30
-|The first rule does not apply to a memory whose project was used within this time.
+|The rule above does not apply to a memory whose project was used within this time.
 A project counts as used when one of its memory files is new or changed.
 
 |`PROJECT_INACTIVITY_DAYS`
 |60
 |All memories of a project are due when none of its memory files has changed for this long.
-
-|`STALENESS_INACTIVE_NO_REFS_DAYS`
-|60
-|Replaces the 90 days for a memory whose `referenced-count` is 0.
-The sync itself never writes a 0, so you can leave this one alone.
 |===
 
 If triage asks you about memories that are still true, raise the thresholds.
-Change the first and the third one together:
-
-[source,json]
-----
-{
-  "env": {
-    "STALENESS_VALIDATION_DAYS": "180",
-    "PROJECT_INACTIVITY_DAYS": "180"
-  }
-}
-----
-
+Change `STALENESS_VALIDATION_DAYS` and `PROJECT_INACTIVITY_DAYS` together, for example to 180.
 With `STALENESS_VALIDATION_DAYS` alone, a project that has been quiet for 60 days still gets all its memories marked, because that rule does not look at `last-validated`.
 
-If your projects change quickly and old notes mislead Claude, lower them, for example to 30 days, and `STALENESS_ACTIVE_PROTECTION_DAYS` to 14.
+Neither value helps a memory without `last-validated`: it is marked as soon as its protection ends, by default after 30 days without use.
+Confirm it once with triage, which writes the date, or raise `STALENESS_ACTIVE_PROTECTION_DAYS` as well.
+
+If your projects change quickly and old notes mislead Claude, lower the same two, for example to 30 days, and `STALENESS_ACTIVE_PROTECTION_DAYS` to 14.
 The next sync can then mark many memories at once.
 Raising the values again does not take the marks away, you decide about each memory with xref:use/triage.adoc[`/memory:triage`].
-
-No threshold finds a wrong memory in a project whose memories keep changing.
-Every such change counts as use of all its memories, so none of them is ever due.
 
 [#context-tags]
 == Change the context tags
@@ -213,12 +198,12 @@ contexts:
 ----
 +
 The script uses your lists instead of the built-in ones, so do not remove entries you still need.
+A key matches every skill whose name contains it, and the first matching line counts.
+With transcripts, a key that ends with a colon never matches.
 A tag that is only in `skill_mapping` is skipped, with the line `Skipping invalid context tag` in the log.
 
 . Run `make install` in the clone.
 Claude Code loads the commands from the clone itself, but the script reads the copy in the folder above, and only the installation renews this copy.
-
-. Run `/memory:sync` in a new session, and let Claude fix the hook if it reports a different version.
 
 Check: the copy contains your tag.
 
@@ -228,22 +213,15 @@ grep deploying ~/.claude/plugins/cache/memory-plugin-development/memory/*/knowle
 ----
 // expect: contains "deploying"
 
-A sync adds one tag at most.
-If you used several skills with different tags, it takes the first tag in alphabetical order.
-A memory keeps up to eight tags, and a new one then replaces the oldest.
-`CONTEXTS_MAX_TAGS_PER_MEMORY` changes this number in every kind of installation.
+A sync adds one tag at most, and a memory keeps up to eight.
 
 [#no-effect]
 == Settings without effect
 
-You find these settings in `config.yaml`, but changing them there does nothing:
-
-* `staleness`: no code reads this block.
-Use the variables above.
-* `wikilink_scan_dirs`: no code reads it.
-The sync always takes titles for links from `04-Zettelkasten/permanent` and `01-Projects`.
-* `distillation.suggestion_threshold`: the sync always suggests a distillation at 20 new or changed memories.
-* `contexts.max_tags_per_entry`, also as the variable `CONTEXTS_MAX_TAGS_PER_ENTRY`: an entry in the `Knowledge` section always shows at most five tags.
+No code reads the block `staleness` in `config.yaml`.
+Use the <<staleness,variables>> instead.
 
 Do not change `distillation.concepts_dir`.
 `/memory:distill` would write concepts to the new folder, but the sync and the evaluation look for them only in `concepts`.
+
+The other keys without effect are marked in the xref:reference/configuration.adoc[Configuration reference].
