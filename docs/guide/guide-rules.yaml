@@ -35,3 +35,9 @@ rules:
       - 'Contradictions'
       - 'Orphans'
       - 'Gaps'
+  - glob: "content/modules/ROOT/pages/use/distill.adoc"
+    require:
+      - '^\[CAUTION\]'
+      - 'look-before-you-change'
+      - 'Core'
+      - 'Peripheral'
