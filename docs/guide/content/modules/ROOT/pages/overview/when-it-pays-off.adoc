@@ -1,6 +1,139 @@
 = When cc-memory pays off
-:guide-no-sources:
 
-// STUB
+// Sources:
+// url:https://code.claude.com/docs/en/memory
+// url:https://code.claude.com/docs/en/hooks-guide
+// cc-memory:README.md:1-5,41,45-59
+// cc-memory:memory/scripts/register-hook.sh:2-8,12-22
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1-5,237-245,282-306,395-431,447-451,566-592,610-641,648-659
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:666-735,742-770,780-841,906-920,954-1025,1032-1049,1073-1082
+// cc-memory:memory/scripts/eval-memory.py:1057-1178,1181-1216
+// cc-memory:memory/skills/sync/SKILL.md:17-63
+// cc-memory:memory/skills/triage/SKILL.md:44-60,109-145
+// cc-memory:memory/skills/lint/SKILL.md:18-43,70-74
+// cc-memory:memory/skills/distill/SKILL.md:33-39,61-76,87-120,126,150-164,330-341,430
+// cc-memory:memory/skills/insight/SKILL.md:15-19,83-93
 
-This page is not written yet.
+While you work with Claude Code, it takes notes about you and your projects.
+You may wonder whether these notes need any care, and whether a plugin for that is worth the effort.
+If you work on a single project, the answer is probably no, because Claude Code already does a good part of the work.
+
+== What Claude Code already does
+
+Its built-in feature, called auto memory, saves your corrections, your preferences, and the state of ongoing work.
+Each note is a small file, called a _memory_.
+
+* Claude leaves out what it can find in the code and what your `CLAUDE.md` already says.
+* At the start of a session, Claude Code loads the beginning of an index, `MEMORY.md`, and Claude opens a memory when it needs it.
+* When the index gets close to its limit of 200 lines or 25KB, Claude Code reminds Claude to shorten it, and to merge or drop outdated entries.
+* The front matter of a memory records when Claude last wrote it, so you and Claude can see how old it is.
+* With `/memory`, you can open the memories to correct or delete them.
+
+With one project and about a dozen memories, this is probably enough.
+
+== What it leaves to you
+
+* *Each project is on its own.*
+If you correct Claude in `shop-api`, a session in `shop-web` does not know about it.
+* *The reminder is about length.*
+It does not come when a memory stops being true, so in a short index an outdated one can stay until you or Claude notices it.
+* *There is no overview.*
+The memories of each project are in a separate folder.
+
+cc-memory works on these three points.
+After a session, it copies the memories of all projects to one folder, the _vault_, and marks those that may be out of date, judging by their dates.
+When you run `/memory:distill`, Claude can also turn a pattern from several projects into a _concept_, and each of these projects gets a line about it in its `MEMORY.md`.
+
+== Signs that you need more
+
+List your memories, without those in subfolders:
+
+[source,bash]
+----
+ls ~/.claude/projects/*/memory/*.md | grep -v '/MEMORY.md$'
+----
+
+If you get an error or an empty list, there is nothing to look after, or you moved the memories with the setting `autoMemoryDirectory`.
+cc-memory does not look in such a folder.
+
+Otherwise, these are reasons for cc-memory:
+
+* Several projects have memories, and some file names sound alike.
+* You open a few files and cannot say whether they are still true.
+
+A correction that you keep repeating is not yet a reason.
+If you can put it into one sentence, write it into `~/.claude/CLAUDE.md`, which Claude reads at the start of every session in all your projects.
+A concept helps with patterns you have not noticed yourself.
+
+== What it costs
+
+* *Setup.*
+You need `uv`, `jq`, a folder for the vault, and a _hook_, an entry in `~/.claude/settings.json` that starts a script when a session ends.
+After an update of the plugin, you renew the hook with `/memory:sync`.
+* *Changes to your files.*
+The script, called the _sync_, writes a few fields into your memories and adds the lines about concepts to `MEMORY.md`, where they count toward the limit.
+If the vault is in a shared folder, copies of the memories from all projects go there too.
+* *Your time.*
+The sync only marks memories.
+In `/memory:triage`, Claude confirms old corrections that look like lasting rules, and asks you about each of the others.
+* *Tokens.*
+The sync runs without Claude.
+In `/memory:lint` and `/memory:distill`, Claude reads the memories of all projects, so the more you have, the more it has to read.
+If distill cannot fit them into one session, Claude is told to stop and suggest a single subject.
+* *Risk.*
+`/memory:distill` deletes duplicates and shortens long memories without asking, and there is no undo.
+Make the backup described in xref:use/distill.adoc[Distill concepts] before each run.
+
+== What it does not solve
+
+* *Memories are not rules.*
+Memories, concepts, and `CLAUDE.md` are context for Claude, and nothing forces Claude to follow them.
+Put instructions for every session into `CLAUDE.md`.
+To block an action whatever Claude decides, use a https://code.claude.com/docs/en/hooks-guide[`PreToolUse` hook].
+* *It does not know what is true.*
+The sync compares dates.
+While memories in a project keep changing, it marks none of them, not even a wrong one, see xref:overview/memory-lifecycle.adoc[The life cycle of a memory].
+* *It cannot show that it helps you.*
+xref:adapt/evaluation.adoc[Its test] asks fixed questions about rules that are not yours, so it says nothing about the value of your own memories.
+
+== Recommendation
+
+[cols="3,4"]
+|===
+|Your situation |What to do
+
+|One project, about a dozen memories
+|Stay with auto memory, and read the memories with `/memory` now and then.
+
+|One project, many memories that keep changing
+|Stay with auto memory, unless you want Claude to look for contradictions with `/memory:lint`.
+The sync marks nothing here, and a new pattern needs memories from at least two projects.
+
+|One rule for all projects
+|Write it into `~/.claude/CLAUDE.md`.
+
+|Several projects with similar memories
+|Install cc-memory, make a backup, and run `/memory:distill`.
+
+|Old memories in projects you rarely open
+|Install cc-memory, and look about once a month whether there is something for `/memory:triage`.
+
+|You want to read and search all memories in one place
+|Install cc-memory.
+The sync is enough, and you can ignore the other commands.
+
+|You want outdated memories to disappear without a review
+|Do not install it for this, because the sync only marks them.
+|===
+
+If you decide for it, start with xref:use/install.adoc[Install cc-memory].
+Judge it after more than a month, because with the default settings the sync marks nothing in the first 30 days.
+
+== If you want to stop
+
+Auto memory continues without the plugin, and your memories stay as readable files, with the fields that the sync added.
+The vault stays too, and only there you find your concepts and the _insights_, conclusions you saved with `/memory:insight`.
+Memories that a distillation merged or shortened do not come back by themselves, so keep your backup.
+
+Uninstalling the plugin leaves the hook and the lines in `MEMORY.md` behind.
+xref:use/install.adoc#remove-cc-memory[Remove cc-memory] lists all steps.
