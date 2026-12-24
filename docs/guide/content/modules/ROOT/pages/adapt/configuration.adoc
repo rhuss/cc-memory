@@ -1,7 +1,7 @@
 = Configure cc-memory
 
 // Sources:
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-33,282-307,395-431,438-452,493-528,535-554
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-33,282-307,395-431,438-452,484-528,535-554
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-569,595-641,648-659,666-735,742-770,954-955
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:1134-1204,1211-1258,1265-1326
 // cc-memory:memory/scripts/eval-memory.py:1057-1062,1660-1674
@@ -153,12 +153,13 @@ A project counts as used when one of its memory files is new or changed.
 
 |`PROJECT_INACTIVITY_DAYS`
 |60
-|All memories of a project are due when none of its memory files has changed for this long.
+|All active memories of a project are due when none of its memory files has changed for this long.
 |===
 
 If triage asks you about memories that are still true, raise the thresholds.
 Change `STALENESS_VALIDATION_DAYS` and `PROJECT_INACTIVITY_DAYS` together, for example to 180.
-With `STALENESS_VALIDATION_DAYS` alone, a project that has been quiet for 60 days still gets all its memories marked, because that rule does not look at `last-validated`.
+With `STALENESS_VALIDATION_DAYS` alone, a project that has been quiet for 60 days can still get all its memories marked, because that rule does not look at `last-validated`.
+If another rule marks one of them in the same sync, the others get the 60 days again, see xref:overview/memory-lifecycle.adoc#when-a-memory-is-questioned[When a memory is questioned].
 
 Neither value helps a memory without `last-validated`: it is marked as soon as its protection ends, by default after 30 days without use.
 Confirm it once with triage, which writes the date, or raise `STALENESS_ACTIVE_PROTECTION_DAYS` as well.
