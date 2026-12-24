@@ -4,6 +4,8 @@ A Claude Code plugin that gives your AI assistant a **persistent, self-organizin
 
 Claude Code's built-in auto-memory writes flat files. They accumulate without maintenance, contradict each other over time, and stay locked inside individual projects. The cc-memory plugin transforms this raw material into a living knowledge base: it detects cross-project patterns, forms higher-level concepts, tracks which knowledge is actively useful, and surfaces the right context at the right time.
 
+**[Read the guide](https://ro14nd.de/cc-memory/)** for the installation, your first weeks with the plugin, all commands, configuration, and troubleshooting.
+
 ## Why This Is Different
 
 Most agent memory systems optimize for *retrieval*: store things, find similar things later. cc-memory optimizes for *understanding*: it detects that "always read config before invoking a tool" and "validate the OG image before posting to social media" are instances of the same structural pattern, despite having nothing in common on the surface.
