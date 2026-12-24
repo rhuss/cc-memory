@@ -5,9 +5,9 @@
 // url:https://code.claude.com/docs/en/hooks
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:237-245,282-306,395-431,447-559,566-603,610-641,648-659
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:666-735,742-770,777-841,906-920,954-978,1009-1025,1032-1049
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1073-1082
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1073-1082,1089-1127
 // cc-memory:memory/skills/triage/SKILL.md:16-42,44-60,78-96,109-145,156-162
-// cc-memory:memory/skills/distill/SKILL.md:33-76,89-120,126,150-164,176-223,387-422
+// cc-memory:memory/skills/distill/SKILL.md:33-76,89-120,126,150-164,176-223,343-422
 // cc-memory:memory/skills/lint/SKILL.md:14-43
 // cc-memory:memory/skills/insight/SKILL.md:15-54
 // cc-memory:memory/skills/sync/SKILL.md:17-63
@@ -15,10 +15,11 @@
 You have xref:use/install.adoc[installed cc-memory], and the first sync has run.
 Do not expect Claude to behave differently today.
 So far cc-memory has copied your memories, the notes that Claude Code keeps about each project, to one folder, the vault, and added a counter and a date to each of them.
-Something new reaches your sessions later, for example when cc-memory finds what memories from several projects have in common.
 
 This page follows the developer `dev` through the first weeks with the projects `shop-api`, `shop-web`, and `infra-scripts`.
-The first triage is due after about a month, and the first distillation when your projects have similar memories.
+The first triage, where you decide about old memories, is due after about a month.
+The first distillation is due when your projects have similar memories.
+You start it with `/memory:distill`, and if Claude finds a pattern in them, your sessions start with something new from then on.
 
 == Day one: look at the vault
 
@@ -49,7 +50,7 @@ For `dev`, the list looks like this:
 - `[reference]` [[reference_staging-url]] - Address of the staging shop
 ----
 
-`infra-scripts` is missing because Claude has not noted anything there yet.
+In this example, `infra-scripts` is missing because Claude has not noted anything there yet.
 If you have no memories at all, the file does not exist, and you can continue with the first week.
 
 Correct a wrong note in the project, as shown in the next section, and not in the vault, where a later sync overwrites the copy.
@@ -89,15 +90,9 @@ If your memory is missing, look at the log as described in xref:use/sync.adoc[Sy
 When a memory may be out of date, the sync marks it as `questioned`.
 With the default settings, this cannot happen in the first 30 days, because the first sync counts every memory as used on that day, however old it is.
 
-After that, the sync marks memories only in quiet projects.
-A project is quiet when none of its memory files is new or changed, and work on the code alone does not count.
-
-* After more than 30 quiet days, the sync marks memories that have no field `last-validated`, or a date there that is more than 90 days old.
-Claude Code records its own date in `modified`, which the sync does not read.
-* After more than 60 quiet days, it marks all memories of the project, unless it has changed one of them in the meantime, for example by marking it.
-
+After that, the sync marks memories only in projects where no memory file was new or changed for more than 30 days.
+Work on the code alone does not count.
 xref:overview/memory-lifecycle.adoc[The life cycle of a memory] has the exact rules.
-In a project that is never quiet for that long, nothing is marked, so you have to notice a wrong note there yourself.
 
 Look for marks about a month after the first sync:
 
@@ -107,9 +102,12 @@ grep -r --include='*.md' '^questioned-reason:' ~/.claude/projects/*/memory
 ----
 
 If it prints nothing, there is nothing to do, and you can look again in a month.
+If it prints something, run `/memory:triage` in any session and answer the questions.
+Be careful with *Delete*, because it removes the memory file at once and has no undo.
+xref:use/triage.adoc[Triage questioned memories] explains all choices.
 
 In the example, `dev` worked only on `shop-api` after the first days, and Claude changed a memory there now and then.
-Five weeks after the first sync, all three memories of the two quiet projects are marked:
+Five weeks after the first sync, all three memories of `shop-web` and `infra-scripts` are marked:
 
 [source,text]
 ----
@@ -118,24 +116,23 @@ Five weeks after the first sync, all three memories of the two quiet projects ar
 /home/dev/.claude/projects/-home-dev-code-shop-web/memory/reference_staging-url.md:questioned-reason: age
 ----
 
-To decide about them, `dev` runs `/memory:triage`.
-Claude confirms the two `feedback` memories with the reason `age` without a question, because their text contains nothing from a fixed list of expressions that can expire, such as a year or "for now".
-It asks only about `staging-url`.
-The address is still right, so `dev` chooses *Keep*, and the front matter of the memory now ends like this:
+So `dev` runs `/memory:triage`.
+Claude confirms the two `feedback` memories without a question, because they look like lasting rules, and asks only about `staging-url`.
+The address is still right, so `dev` chooses *Keep*, and the mark is gone.
 
-[source,yaml]
-----
-status: active
-last-validated: 2026-12-24
-----
+Check: the same command prints nothing if you answered every question.
 
-If the address were wrong, *Delete* would remove the file at once, without an undo.
-xref:use/triage.adoc[Triage questioned memories] explains all choices.
+[source,bash]
+----
+grep -r --include='*.md' '^questioned-reason:' ~/.claude/projects/*/memory
+----
+// expect: lines == 0
 
 == When projects have similar memories: the first distillation
 
 A distillation has no date.
-It can find a pattern when at least three memories from at least two projects follow the same approach.
+Once you have 20 memories, the sync leaves a hint, and xref:use/distill.adoc[Distill concepts] shows where to find it.
+A run can find a pattern when at least three memories from at least two projects follow the same approach.
 With a single project, you can skip it.
 
 `dev` now has three such memories:
@@ -187,10 +184,8 @@ In `infra-scripts`, the file now looks like this:
 - [look-before-you-change](/home/dev/claude-vault/Claude-Memory/concepts/look-before-you-change.md) - Read the current state before you change it
 ----
 
-Before, a session in `infra-scripts` knew one rule about plans.
-Now it also starts with the general rule, and Claude can open the concept to see how it looks in the other two projects.
-`shop-api` and `shop-web` have the same line.
-A new project does not get it until one of its memories belongs to the concept.
+A session in `infra-scripts` used to start with one rule about plans.
+Now it also starts with the general rule, as do sessions in `shop-api` and `shop-web`, unless the index is so long that xref:overview/how-it-works.adoc[Claude Code cuts off its end].
 
 == What to do from now on
 
@@ -217,9 +212,10 @@ The sync runs at the end of your sessions, and everything else has a trigger:
 |===
 
 You may never need some of these commands.
-If you work on one project with a handful of memories, the monthly look is enough.
-Marked memories can wait too, because they stay where they are, and Claude can still read them.
+If you have only one project and its memories keep changing, the sync marks nothing there, so read them with `/memory` now and then.
+Marked memories are neither hidden nor deleted, so the triage is not urgent.
+Until then, however, Claude can still use a memory that is wrong.
 
-Without a concept or an insight, cc-memory adds nothing to `MEMORY.md`.
+Without a concept or an insight, cc-memory adds nothing to the `MEMORY.md` of your projects.
 If you have neither after some months, and you never look into the vault, you gain little from cc-memory.
 xref:use/install.adoc[Install cc-memory] shows how to remove it, and your memories stay in Claude Code.
