@@ -280,8 +280,27 @@ def is_valid_transition(old_status: str, new_status: str) -> bool:
 # ---------------------------------------------------------------------------
 
 CC_MEMORY_DIR = Path.home() / ".claude" / "projects"
-OBSIDIAN_VAULT = Path(os.environ.get("OBSIDIAN_VAULT", str(Path.home() / "Obsidian" / "ro14nd")))
-OUTPUT_DIR = OBSIDIAN_VAULT / "Claude-Memory"
+
+
+def vault_paths() -> tuple[Path, Path]:
+    """The vault and the folder in it that belongs to this plugin.
+
+    Environment variables win over knowledge/config.yaml. The skills and
+    eval-memory.py get the same answer through --output-dir and this function.
+    """
+    config = {}
+    try:
+        data = yaml.safe_load((Path(__file__).resolve().parent.parent / "knowledge" / "config.yaml").read_text(encoding="utf-8"))
+        config = data if isinstance(data, dict) else {}
+    except (OSError, yaml.YAMLError):
+        pass
+    vault = os.environ.get("OBSIDIAN_VAULT") or config.get("vault_path") or "~/claude-vault"
+    output = os.environ.get("MEMORY_OUTPUT_DIR") or config.get("output_dir") or "Claude-Memory"
+    vault_dir = Path(str(vault)).expanduser()
+    return vault_dir, vault_dir / str(output)
+
+
+OBSIDIAN_VAULT, OUTPUT_DIR = vault_paths()
 LAST_SYNC_FILE = OUTPUT_DIR / ".last-sync"
 LOCK_DIR_PATH = OUTPUT_DIR / ".sync-lock"
 WIKILINK_DIRS = ["04-Zettelkasten/permanent", "01-Projects"]
@@ -417,6 +436,9 @@ def sync_file(
 # ---------------------------------------------------------------------------
 
 def main() -> int:
+    if "--output-dir" in sys.argv[1:]:
+        print(OUTPUT_DIR)
+        return 0
     if os.environ.get("CLAUDE_CODE_SAFE_MODE") == "1" or os.environ.get("CLAUDE_CODE_SIMPLE") == "1":
         return 0
 
@@ -424,7 +446,8 @@ def main() -> int:
 
     if not OBSIDIAN_VAULT.is_dir():
         logger.error("Obsidian vault not found at %s", OBSIDIAN_VAULT)
-        print(f"ERROR: Obsidian vault not found at {OBSIDIAN_VAULT}", file=sys.stderr)
+        print(f"ERROR: Obsidian vault not found at {OBSIDIAN_VAULT}\n"
+              "Create this folder, or set OBSIDIAN_VAULT to a folder of your own.", file=sys.stderr)
         return 1
     logger.info("Sync started")
 
@@ -483,6 +506,8 @@ def main() -> int:
 
         # Phase 5: Find & sync changed files
         try:
+            if "--force" in sys.argv[1:] or os.environ.get("MEMORY_SYNC_FORCE") == "1":
+                LAST_SYNC_FILE.unlink(missing_ok=True)
             changed = find_changed_files(CC_MEMORY_DIR, LAST_SYNC_FILE)
             if not changed:
                 logger.info("No changed files, housekeeping only")

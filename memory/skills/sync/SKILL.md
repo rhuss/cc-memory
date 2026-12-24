@@ -55,17 +55,10 @@ allow me to fix it now.
 If the user agrees to fix (or does not object), run the fix:
 
 ```bash
-# Remove all old memory hooks
-tmp=$(mktemp)
-jq '(.hooks.SessionEnd) |= [.[] | select(.hooks[0].command | (contains("memory-plugin-development") or contains("sync-memory-to-obsidian")) | not)]' "$SETTINGS" > "$tmp"
-mv "$tmp" "$SETTINGS"
-
-# Add current version
-tmp=$(mktemp)
-jq '.hooks.SessionEnd = [{"matcher": "", "hooks": [{"type": "command", "command": "'"$EXPECTED_HOOK"'"}]}] + .hooks.SessionEnd' "$SETTINGS" > "$tmp"
-mv "$tmp" "$SETTINGS"
-echo "SessionEnd hook fixed: $EXPECTED_HOOK"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/register-hook.sh" "$EXPECTED_HOOK"
 ```
+
+The script replaces older versions of the hook, keeps everything else in the file, and leaves the previous file as `settings.json.before-cc-memory`. When it reports an error, show it and change nothing by hand.
 
 If the hook is OK, say nothing. Proceed to execution.
 
@@ -78,10 +71,9 @@ For a normal incremental sync:
 uv run "${CLAUDE_PLUGIN_ROOT}/scripts/sync-memory-to-obsidian.py"
 ```
 
-If the user passed `--force`, delete the `.last-sync` marker before running:
+If the user passed `--force`, copy every memory again:
 ```bash
-rm -f ~/Obsidian/ro14nd/Claude-Memory/.last-sync
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/sync-memory-to-obsidian.py"
+uv run "${CLAUDE_PLUGIN_ROOT}/scripts/sync-memory-to-obsidian.py" --force
 ```
 
 ## Post-Sync

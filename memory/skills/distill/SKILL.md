@@ -21,13 +21,12 @@ Two-phase distillation of the Claude Code memory corpus. Phase 1 consolidates (d
 ## Configuration
 
 Read `memory/knowledge/config.yaml` from the plugin directory to get:
-- `vault_path` and `output_dir`: the Obsidian vault output location
 - `distillation.suggestion_threshold`: number of new memories before suggesting distillation
 - `distillation.concepts_dir`: subdirectory name for concept files (default: `concepts`)
 
 Construct paths:
-- **Output base**: `{vault_path}/{output_dir}` (e.g., `~/Obsidian/ro14nd/Claude-Memory`)
-- **Concepts dir**: `{output_base}/{concepts_dir}` (e.g., `~/Obsidian/ro14nd/Claude-Memory/concepts`)
+- **Output base**: the folder that `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/sync-memory-to-obsidian.py" --output-dir` prints. Never take it from `config.yaml`, because environment variables can override it. If `${CLAUDE_PLUGIN_ROOT}` was not replaced with a path when this skill loaded, use this skill's base directory instead: the script is `<base directory>/../../scripts/sync-memory-to-obsidian.py`.
+- **Concepts dir**: `{output_base}/{concepts_dir}` (by default `~/claude-vault/Claude-Memory/concepts`)
 
 ## Phase 1: Scan and Consolidate
 

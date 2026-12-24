@@ -1,8 +1,9 @@
 # cc-memory plugin configuration
 # Environment variables override these defaults
 
-# Obsidian vault path (override: OBSIDIAN_VAULT)
-vault_path: ~/Obsidian/ro14nd
+# Folder of the memory vault, with or without Obsidian. An update of the plugin
+# replaces this file, so set OBSIDIAN_VAULT to use another folder.
+vault_path: ~/claude-vault
 
 # Output directory within vault (override: MEMORY_OUTPUT_DIR)
 output_dir: Claude-Memory

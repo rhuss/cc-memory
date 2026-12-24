@@ -154,6 +154,17 @@ make install
 
 `make install` registers a local marketplace, installs the plugin, and adds the SessionEnd sync hook to `~/.claude/settings.json`. The install is idempotent. Run it again after pulling updates.
 
+### Choose the vault folder
+
+The memory vault is an ordinary folder. Create the default one, or use a folder of your own, for example an Obsidian vault:
+
+```bash
+mkdir -p ~/claude-vault                          # the default
+ln -s ~/Documents/MyVault ~/claude-vault         # or: a link to your own folder
+```
+
+Instead of the link you can set `OBSIDIAN_VAULT` to your folder. The variable must be set for the sync at the end of a session as well, for example in the `env` block of `~/.claude/settings.json`.
+
 ### Post-install
 
 After installing (either method), remove these sections from your global `~/.claude/CLAUDE.md` if they exist. The plugin injects them automatically:
@@ -379,7 +390,7 @@ None of this is required. The sync script writes the same files regardless. `rg`
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `OBSIDIAN_VAULT` | `~/Obsidian/ro14nd` | Path to the memory vault root directory (can be any directory, not just Obsidian) |
+| `OBSIDIAN_VAULT` | `~/claude-vault` | Path to the memory vault root directory (can be any directory, not just Obsidian) |
 | `MEMORY_OUTPUT_DIR` | `Claude-Memory` | Subdirectory within the vault root |
 | `MEMORY_SYNC_FORCE` | unset | Set to `1` for full sync |
 | `STALENESS_INACTIVE_NO_REFS_DAYS` | `60` | Days before flagging zero-reference memories |
@@ -392,7 +403,7 @@ None of this is required. The sync script writes the same files regardless. `rg`
 `memory/knowledge/config.yaml`:
 
 ```yaml
-vault_path: ~/Obsidian/ro14nd
+vault_path: ~/claude-vault
 output_dir: Claude-Memory
 
 wikilink_scan_dirs:
