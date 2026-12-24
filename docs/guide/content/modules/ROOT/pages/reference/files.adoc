@@ -4,9 +4,10 @@
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,53-80,101-129,136-230,237-255,262-275,282-306
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:313-355,362-388,395-431,438-559,566-603,610-641,648-659,666-770,777-899
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:906-935,942-1025,1032-1049,1056-1082,1089-1127,1153-1177,1211-1258,1265-1326
-// cc-memory:memory/scripts/eval-memory.py:223-287,294-305,494-545,1640-1653,1673-1674,1685-1800,1808-1850,1935-2014
+// cc-memory:memory/scripts/eval-memory.py:199-204,223-287,294-305,494-545,1640-1653,1673-1674,1685-1800,1808-1850,1935-2014
 // cc-memory:memory/scripts/register-hook.sh:2-8,12-34
 // cc-memory:scripts/ensure-hook.sh:4-22,35
+// cc-memory:Makefile:10-15
 // cc-memory:memory/skills/sync/SKILL.md:17-63
 // cc-memory:memory/skills/triage/SKILL.md:18-34,44-96,109-145
 // cc-memory:memory/skills/lint/SKILL.md:18-43,74-77
@@ -20,6 +21,7 @@
 This page lists every file that cc-memory reads or writes, and every field in the front matter of its notes.
 The paths of the vault use the defaults, `~/claude-vault` and its subfolder `Claude-Memory`.
 "Sync" is one run of the script `sync-memory-to-obsidian.py`, see xref:use/sync.adoc[Sync your memories].
+"Evaluation" is one run of `eval-memory.py`, see xref:adapt/evaluation.adoc[Measure the effect].
 
 == Files in your home folder
 
@@ -41,11 +43,12 @@ The sync, only the front matter. +
 |`MEMORY.md` in the same folder
 |Index of the memories, and the `Knowledge` section
 |Claude Code. +
-The sync, only the `Knowledge` section.
+The sync, only the `Knowledge` section. +
+It creates the file if it is missing.
 |Claude Code, at the start of a session. +
 The evaluation, to count the projects with a `Knowledge` section.
 |Yes, above `## Knowledge`. +
-The sync replaces everything from there to the end.
+If the project has an entry, the sync replaces everything from the first `## Knowledge` to the end, even if the text is part of a heading of your own.
 
 |`~/.claude/MEMORY.md`
 |A line that suggests a distillation
@@ -59,12 +62,11 @@ The sync changes only its own line.
 |<<log,Log messages>> of one day
 |The sync, which also deletes logs older than seven days
 |You
-|No need to. +
-You may delete it.
+|No need to
 
 |`~/.claude/settings.json`
 |The `SessionEnd` hook, among your other settings
-|The entry of cc-memory: `/memory:sync` when it repairs the hook, and `make install`
+|The entry of cc-memory: `/memory:sync` when it repairs the hook, and `make install` in an xref:use/install.adoc#from-source[installation from source]
 |Claude Code, `/memory:sync`
 |Yes
 
@@ -72,14 +74,13 @@ You may delete it.
 |Your settings before the last change of the hook
 |The same two
 |Nobody
-|You may delete it.
+|No need to
 
 |`~/.claude/eval/eval-<time>.json`
 |Report of an evaluation
 |The evaluation
 |The evaluation, with `--compare`
-|No need to. +
-You may delete it.
+|No need to
 
 |`~/.claude/eval/cc-memory/`, and a project folder ending in `-claude-eval-cc-memory-project`
 |Test project
@@ -95,11 +96,13 @@ You may delete it.
 If it stays behind, xref:adapt/evaluation.adoc#restore[bring the memories back].
 |===
 
+You may delete the logs, the backup of the settings, and the reports.
 The sync leaves out memories in hidden folders.
 
 These files are only read:
 
-* `knowledge/config.yaml` in the folder of the plugin, see xref:reference/configuration.adoc[Configuration reference].
+* `knowledge/config.yaml` in the folder of the plugin: the sync takes the vault folder from it, and `/memory:distill` its own settings.
+* `~/.claude/plugins/cache/memory-plugin-development/memory/<version>/knowledge/config.yaml`: the sync takes the block `contexts` only from here, see xref:reference/configuration.adoc#which-file[Which file the sync script reads].
 * `~/.local/share/cc-deck/transcripts/`, files ending in `.txt`: the sync looks there for the skills you used.
 * `~/.claude/plugins/installed_plugins.json`: `make install` looks up the path of the plugin.
 
@@ -145,7 +148,7 @@ Its date is the time of the last sync that found new or changed memories.
 |The sync
 |The sync
 |No. +
-Without it, the next sync copies all memories and counts them all as used.
+Without it, the next sync copies all memories, and counts all that are not `questioned` as used.
 
 |`.last-distill`
 |Empty. +
@@ -169,14 +172,16 @@ If it stays behind, a sync removes it once it is older than 60 seconds.
 |Yes
 |===
 
+xref:reference/configuration.adoc#fixed[Fixed values] has the numbers that belong to these files, such as the time limits.
+
 In the index, each concept appears twice: in the list of the folder `concepts`, and under "Concepts", where the ones with the status `merged` or `retired` are left out.
 
 [#memory]
 == Front matter of a memory
 
 The front matter is the block between two lines with `---` at the top of the file.
-All fields are at the top level, except `type`.
-The sync does not find `status`, `last-validated`, or the fields after them when they are indented below `metadata`.
+The sync reads `type` below `metadata`, and all other fields only at the top level.
+If you indent `status` or `last-validated` below `metadata`, it does not find them.
 
 [cols="2,4,3,3"]
 |===
@@ -213,7 +218,8 @@ Claude, if you gave it the xref:use/install.adoc#instructions[instructions].
 |`active` or `questioned`. +
 Without the field, a memory is active.
 |The sync sets `questioned`, `/memory:triage` sets `active`. +
-You, or `/memory:lint` if you agree.
+You, or `/memory:lint` if you agree. +
+Claude sets `active` after a check, if you gave it the xref:use/install.adoc#instructions[instructions].
 |The sync, `/memory:triage`, `/memory:lint`, `/memory:distill`, the evaluation
 
 |`questioned-reason`
@@ -224,7 +230,7 @@ You, or `/memory:lint` if you agree.
 |The sync, `/memory:triage`, `/memory:distill`
 
 |`referenced-count`
-|How many syncs found a new or changed memory in this project
+|How many syncs found a new or changed memory in this project while this memory was not `questioned`
 |The sync
 |The sync, `/memory:distill`, the evaluation
 
@@ -250,6 +256,8 @@ A new one then replaces the oldest.
 |The sync, `/memory:distill`
 |===
 
+`/memory:lint` reads the whole front matter of each memory, but its instructions name only `status`.
+
 xref:overview/memory-lifecycle.adoc[The life cycle of a memory] explains when the sync changes `status` and the two usage fields.
 
 The sync still knows two older values of `status`, `retired` and `revised`, but never sets them.
@@ -263,7 +271,7 @@ Your own fields stay, but comments in it are lost, and quotes and the form of li
 == Front matter of a copy
 
 The sync does not take over the front matter of the memory.
-It writes a new one with these fields, in this order:
+It writes a new one with these fields:
 
 [cols="2,4,3"]
 |===
@@ -293,17 +301,9 @@ It writes a new one with these fields, in this order:
 |As in the memory, or `active`
 |Always
 
-|`name`
-|As in the memory
-|If the memory has it
-
 |`aliases`
 |List with the `name`, a default property of Obsidian
 |If the memory has a `name`
-
-|`description`
-|As in the memory
-|If the memory has it
 
 |`date-created`
 |As in the memory. +
@@ -314,57 +314,25 @@ Otherwise the date of the copy, so it changes with each new copy.
 |`claude-memory`, a default property of Obsidian
 |Always
 
-|`last-validated`, `questioned-reason`, `referenced-count`, `last-referenced`, `contexts`
+|`name`, `description`, `last-validated`, `questioned-reason`, `referenced-count`, `last-referenced`, `contexts`
 |As in the memory
 |If the memory has them
 
 |`superseded-by`
-|As in the memory, in double square brackets as a link. +
-In the copy, it comes after `last-validated`.
+|As in the memory, in double square brackets as a link
 |If the memory has it
 |===
 
 All other fields, such as `modified` or your own, are missing in the copy.
 The index takes `memory-type`, `description`, `status`, and `questioned-reason` from the copies.
 
-This is the copy of a memory with all fields:
-
-[source,yaml]
-----
----
-tags:
-- claude-memory
-- shop-api
-project: shop-api
-memory-type: feedback
-source: claude-code
-synced: '2026-12-24'
-status: questioned
-name: all-fields
-aliases:
-- all-fields
-description: Every field set
-date-created: 2026-01-05
-cssclasses:
-- claude-memory
-last-validated: 2026-12-01
-superseded-by: '[[other-memory]]'
-questioned-reason: contradiction
-referenced-count: 4
-last-referenced: '2026-12-20'
-contexts:
-- debugging
----
-----
-
-The text below is the text of the memory, except for xref:adapt/vault.adoc#links-to-your-own-notes[links to your own notes].
+The text below the front matter is the text of the memory, except for xref:adapt/vault.adoc#links-to-your-own-notes[links to your own notes].
 The name of the file loses all characters except the letters `a` to `z` and `A` to `Z`, digits, dots, underscores, and hyphens, so `my old note.md` becomes `myoldnote.md`.
 
 [#concept]
 == Concept file
 
-`/memory:distill` writes these fields.
-Only `triggers` is not in its template, so you add it yourself.
+`/memory:distill` writes these fields, except `triggers`, which you add yourself.
 
 [cols="2,4,3"]
 |===
@@ -372,26 +340,19 @@ Only `triggers` is not in its template, so you add it yourself.
 
 |`name`
 |Name in the `Knowledge` entry. +
-Without it, there is no entry.
+Without it, there is an entry only where a broader concept brings this one along.
 |The sync
 
 |`description`
 |The pattern in one line
 |The sync
 
-|`type`
-|`concept`
-|Not read by the sync
-
 |`status`
 |`active`, `questioned`, or `merged`. +
 `retired`, set by you, hides the concept.
 |The sync, which makes no `Knowledge` entry for `questioned`, `merged`, and `retired` concepts. +
-xref:adapt/knowledge-surfacing.adoc#broader[A broader concept] can still bring them along.
-
-|`created`, `last-distilled`
-|Dates of the first and the last distillation of this concept
-|Not read by the sync
+xref:adapt/knowledge-surfacing.adoc#broader[A broader concept] can still bring them along. +
+`/memory:distill`, which deletes a `questioned` concept that still does not have two memories from two projects.
 
 |`source-count`
 |Number of memories it comes from
@@ -423,6 +384,10 @@ The field is missing if they have none.
 |Name of the new concept, if this one is `merged`
 |Not read by the sync
 
+|`type`, `created`, `last-distilled`
+|`concept`, and the dates of the first and the last distillation of this concept
+|Not read by the sync
+
 |`triggers`
 |Words that should make Claude open the concept, as plain text with commas
 |The sync
@@ -440,13 +405,14 @@ The text has these sections:
 |`## Membership`
 |The members, under "Core", "Related", and "Peripheral". +
 Each line starts with `project/file` in backticks. +
-The sync takes the projects from here, so keep the heading and the backticks as they are.
+The sync takes the projects from here, so keep the heading and the backticks as they are. +
+Upper and lower case do not matter in the project.
 
 |`## Related Concepts`
 |Links to other concepts
 
 |`## Evolution`
-|One line for each distillation that updated the concept
+|One line for the creation, and at least one for each later distillation that found the pattern again, even without a change
 |===
 
 See xref:use/distill.adoc[Distill concepts] for an example, and xref:adapt/knowledge-surfacing.adoc[Tune what Claude sees] for what happens to your changes.
@@ -470,21 +436,14 @@ Without it, there is no entry.
 |The conclusion in one sentence
 |The sync
 
-|`type`
-|`insight`
-|Not read by the sync
-
 |`source-projects`
 |List of the projects that get the entry, by their <<names,names in the vault>>. +
+Upper and lower case do not matter. +
 It has to be a YAML list, because plain text gives no entry.
 |The sync
 
-|`created-date`
-|Date of the insight
-|Not read by the sync
-
-|`tags`
-|`claude-memory` and `insight`
+|`type`, `created-date`, `tags`
+|`insight`, the date of the insight, and the tags `claude-memory` and `insight`
 |Not read by the sync
 
 |`contexts`
@@ -518,7 +477,8 @@ Remember this when you search for a whole line.
 |Part |Content
 
 |`<name>`
-|The field `name`
+|The field `name`. +
+For a concept that comes along with a broader one, the file name without `.md`.
 
 |`<path>`
 |The full path of the file
@@ -538,15 +498,17 @@ Only for concepts, and missing without this field.
 [#names]
 == Project names
 
-Claude Code names the folder of a project after its path, for example `-home-dev-code-shop-api` for `/home/dev/code/shop-api`.
+Claude Code names the folder of a project after the path of the git repository, or of the project folder if there is no repository.
+In the path, every character except letters, digits, and hyphens becomes a hyphen, for example `-home-dev-code-shop-api` for `/home/dev/code/shop-api`.
 In the vault, the sync uses a short name.
 It looks for the folder on your disk that belongs to the long name:
 
 . If the folder is in a git repository, the name is that of the repository folder.
-A worktree gets the name of its main repository.
+If a worktree has a folder of its own, it gets the name of its main repository.
 . If it is in no repository, the name is that of the folder itself.
 . If the folder no longer exists, the sync guesses from the long name.
 It removes `Users-<user>-`, `home-<user>-`, or `private-` at the start, and then everything up to the last word from a fixed list: `Work`, `Development`, `projects`, `priv`, `src`, `code`, `repos`, `context`, `engineering`, `ai`, `personal`, `opensource`, `tmp`, and `temp`.
+Upper and lower case matter here, so a deleted `~/Projects/old-shop` becomes `Projects-old-shop`.
 If nothing is left, the last word is the name.
 
 Spaces in the name of an existing folder become hyphens.
@@ -560,7 +522,7 @@ Spaces in the name of an existing folder become hyphens.
 |`shop-api`
 
 |`-home-dev-code-wt-pay`
-|Worktree of `shop-api`
+|Worktree of `shop-api` with a folder of its own
 |`shop-api`
 
 |`-home-dev-code-my-shop`
@@ -594,7 +556,7 @@ The memories themselves are not affected.
 == Log messages
 
 Each line starts with the time in square brackets, for example `[2026-12-24 08:53:44] Sync started`.
-xref:use/sync.adoc#read-the-log[Read the log] says what to do about the common ones.
+xref:use/sync.adoc#read-the-log[Read the log] says what to do about the ones that need an action.
 
 [cols="3,4"]
 |===
@@ -607,7 +569,9 @@ xref:use/sync.adoc#read-the-log[Read the log] says what to do about the common o
 |The vault folder is missing, and the sync stopped.
 
 |`Could not acquire lock, skipping`
-|Another sync is running, and this one stopped.
+|Another sync is running or was cut off less than a minute ago, or the sync may not write to the vault folder. +
+This sync stopped. +
+xref:use/troubleshooting.adoc#every-sync-says-could-not-acquire-lock-skipping[Troubleshooting] helps if the line comes back.
 
 |`Activation: <n> memories activation-tracked`
 |These memories have a new `referenced-count` and `last-referenced`.
@@ -649,7 +613,8 @@ It was copied anyway.
 |The index was not written, but the memories were copied.
 
 |`Phase <name> failed: <error>`
-|One step failed, and the others still ran.
+|One step failed, and the others still ran. +
+For the step `context`, the message reads `Phase context tagging failed`.
 
 |`Sync complete: all phases ok`
 |No step failed. +
