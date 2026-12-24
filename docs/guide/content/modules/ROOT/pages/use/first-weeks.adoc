@@ -17,7 +17,7 @@ You have xref:use/install.adoc[installed cc-memory], and the first sync has run.
 Do not expect Claude to behave differently today.
 So far cc-memory has copied your memories, the notes that Claude Code keeps about each project, to one folder, the vault, and added a counter and a date to each of them.
 
-This page follows the developer `dev` through the first weeks with the projects `shop-api`, `shop-web`, and `infra-scripts`.
+The examples on this page assume that you work on three projects: `shop-api`, `shop-web`, and `infra-scripts`.
 The first triage, where you decide about old memories, is due after about a month.
 The first distillation is due when your projects have similar memories.
 You start it with `/memory:distill`, and if Claude finds a pattern in them, your sessions start with something new from then on.
@@ -36,7 +36,7 @@ cat ~/claude-vault/Claude-Memory/MOC-Claude-Memory.md
 ----
 // expect: contains "# Claude Memory Index"
 
-For `dev`, the list looks like this:
+With the example projects, the list looks like this:
 
 [source,markdown]
 ----
@@ -51,7 +51,7 @@ For `dev`, the list looks like this:
 - `[reference]` [[reference_staging-url]] - Address of the staging shop
 ----
 
-In this example, `infra-scripts` is missing because Claude has not noted anything there yet.
+Here, `infra-scripts` is missing because Claude has not noted anything there yet.
 If you have no memories at all, the file does not exist, and you can continue with the first week.
 
 Correct a wrong note in the project, as shown in the next section, and not in the vault, where a later sync overwrites the copy.
@@ -62,7 +62,7 @@ Claude decides by itself what is worth noting, and it does not write something i
 You can also ask for it.
 
 . When you correct Claude and the rule should last, say so.
-In `infra-scripts`, `dev` writes:
+In `infra-scripts`, for example, you write:
 +
 [source,text]
 ----
@@ -83,7 +83,7 @@ find ~/claude-vault/Claude-Memory/*/ -name '*.md' -mmin -5
 ----
 // expect: lines >= 1
 
-For `dev`, it prints `infra-scripts/feedback_plan-before-apply.md` below the vault folder.
+In the example, it prints `infra-scripts/feedback_plan-before-apply.md` below the vault folder.
 If your memory is missing, look at the log as described in xref:use/sync.adoc[Sync your memories].
 
 == After a month: the first triage
@@ -107,7 +107,7 @@ If it prints something, run `/memory:triage` in any session and answer the quest
 Be careful with *Delete*, because it removes the memory file at once and has no undo.
 xref:use/triage.adoc[Triage questioned memories] explains all choices.
 
-In the example, `dev` worked only on `shop-api` after the first days, and Claude changed a memory there now and then.
+Suppose that you work only on `shop-api` after the first days, and Claude changes a memory there now and then.
 Five weeks after the first sync, all three memories of `shop-web` and `infra-scripts` are marked:
 
 [source,text]
@@ -117,9 +117,9 @@ Five weeks after the first sync, all three memories of `shop-web` and `infra-scr
 /home/dev/.claude/projects/-home-dev-code-shop-web/memory/reference_staging-url.md:questioned-reason: age
 ----
 
-So `dev` runs `/memory:triage`.
+You run `/memory:triage`.
 Claude confirms the two `feedback` memories without a question, because they look like lasting rules, and asks only about `staging-url`.
-The address is still right, so `dev` chooses *Keep*, and the mark is gone.
+If the address is still right, choose *Keep*, and the mark is gone.
 
 Check: the same command prints nothing if you answered every question.
 
@@ -136,7 +136,7 @@ Once you have 20 memories, the sync leaves a hint, and xref:use/distill.adoc[Dis
 A run can find a pattern when at least three memories from at least two projects follow the same approach.
 With a single project, you can skip it.
 
-`dev` now has three such memories:
+In the example, you now have three such memories:
 
 * `shop-api`: read the latest migration before you write a new one
 * `shop-web`: look up the design tokens before you add a color
@@ -157,8 +157,8 @@ There is no undo, so make a backup before you run it.
 . Read the report at the end.
 It names the memories that Claude merged or shortened, and the new concepts.
 
-For `dev`, Claude writes one concept, `look-before-you-change`: read the current state before you change it.
-It is a new file in the vault folder `concepts` and lists the three memories, which stay in their projects.
+From these three memories, Claude writes one concept, `look-before-you-change`: read the current state before you change it.
+It is a new file in the vault folder `concepts` and lists the memories, which stay in their projects.
 
 Check: every project with a memory in a concept has a line about it.
 
