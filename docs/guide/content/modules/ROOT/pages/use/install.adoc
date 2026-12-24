@@ -8,17 +8,22 @@
 // cc-memory:memory/scripts/register-hook.sh:2-8,12-34
 // cc-memory:scripts/ensure-hook.sh:13-18,35
 // cc-memory:.claude-plugin/marketplace.json:2,10-19
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1-5,27-36,285-308,438-452
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1-5,27-36,285-308,416-430,438-452,549-554
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:610-641,648-659,777-781,1032-1049,1073-1127
+// cc-memory:memory/skills/insight/SKILL.md:83-90
+// cc-memory:memory/skills/distill/SKILL.md:27-29
 // marketplace:.claude-plugin/marketplace.json:2,95-100
 // url:https://code.claude.com/docs/en/discover-plugins
 // url:https://code.claude.com/docs/en/plugins/cli-reference
 // url:https://code.claude.com/docs/en/plugins/loading
 // url:https://code.claude.com/docs/en/plugins-reference
+// url:https://code.claude.com/docs/en/plugin-marketplaces
 // url:https://code.claude.com/docs/en/hooks
 // url:https://code.claude.com/docs/en/settings-reference
 // url:https://code.claude.com/docs/en/memory
 // url:https://docs.astral.sh/uv/guides/scripts/
 // url:https://obsidian.md/help/vault
+// url:https://obsidian.md/help/data-storage
 
 At the end of this page, Claude Code syncs your memories to a folder of your choice every time a session ends.
 You install a plugin, choose the folder, and run one command that sets up the rest.
@@ -26,13 +31,15 @@ You install a plugin, choose the folder, and run one command that sets up the re
 This is what changes on your machine:
 
 * Claude Code stores the plugin below `~/.claude/plugins/` and notes it in your settings.
-* A new folder, the vault, holds copies of your memories.
+* The vault, a new folder or one you already have, gets a subfolder `Claude-Memory` with copies of your memories.
 * `~/.claude/settings.json` gets one more entry, the hook that starts the sync.
 * Every sync writes a few fields into the front matter of your memories, see xref:overview/how-it-works.adoc[How cc-memory works].
+* A sync can also add a `Knowledge` section to the `MEMORY.md` of a project and a hint to `~/.claude/MEMORY.md`, and it writes a log to `~/.claude/logs/`.
 
 == What you need
 
 * Claude Code
+* `git`, which Claude Code uses to fetch the plugin
 * https://docs.astral.sh/uv/[uv], which runs the sync script and gets the Python package it needs
 * https://jqlang.org/[jq], which checks and registers the hook
 
@@ -100,7 +107,8 @@ mkdir -p ~/claude-vault
 
 === A link to a folder you already have
 
-If you keep your notes in a folder such as `~/notes`, for example an Obsidian vault, let `~/claude-vault` point to it:
+If you keep your notes in a folder such as `~/notes`, for example an Obsidian vault, let `~/claude-vault` point to it.
+Replace `~/notes` with your folder, which has to exist, and put a backslash before each space in the path, for example `~/Obsidian\ Vault`:
 
 [source,bash]
 ----
@@ -113,8 +121,10 @@ fi
 
 The test is there because `ln` puts the link inside `~/claude-vault` when this folder already exists.
 If you created the folder by mistake and it is still empty, remove it with `rmdir ~/claude-vault` and try again.
+If the link points to the wrong folder, remove the link with `rm ~/claude-vault`.
 
 Your own notes are safe: cc-memory writes only to the subfolder `Claude-Memory`.
+If your folder is synced or shared, though, the copies of your memories from all projects go there as well.
 
 === A variable
 
@@ -130,7 +140,8 @@ Set the variable in the `env` block of `~/.claude/settings.json`, because Claude
 }
 ----
 
-Add the block to what is already in the file.
+Keep what is already in the file.
+If it has an `env` block, add only the line with `OBSIDIAN_VAULT` to it, because a second `env` block would replace the first one.
 The folder has to exist here too.
 Your terminal does not know this variable, so replace `~/claude-vault` with your folder in the commands on this page.
 xref:adapt/configuration.adoc[Configure cc-memory] has the details and the other settings.
@@ -159,11 +170,12 @@ That takes an entry in `~/.claude/settings.json`, and `/memory:sync` offers to a
 ----
 
 . Claude warns you that no `SessionEnd` hook is registered and offers to fix it.
-Agree.
+Agree, but do not be surprised if Claude adds the entry without waiting for your answer.
 The warning also mentions `make install`, which is only for an <<from-source,installation from source>>.
 
 . Claude runs the sync and tells you how many files it copied.
 
+[#registration]
 === What the registration changes
 
 A script of the plugin adds this entry, with the path of your installation:
@@ -195,7 +207,13 @@ The script changes nothing when it cannot work with `settings.json`:
 
 * `not found`: the file does not exist.
 This is rare, because Claude Code writes to it when you install a plugin at user scope.
-Only in this case, create it with `echo '{}' > ~/.claude/settings.json` and run `/memory:sync` again.
+Create it with this command, which leaves an existing file alone, and run `/memory:sync` again:
++
+[source,bash]
+----
+[ -e ~/.claude/settings.json ] || echo '{}' > ~/.claude/settings.json
+----
+
 * `not readable as JSON`: the file has a syntax error.
 `jq . ~/.claude/settings.json` shows you where.
 
@@ -251,14 +269,14 @@ The cc-memory repository has instructions for that in its `CLAUDE.md`.
 Claude Code does not load this file with the plugin.
 To use the instructions in all your projects, copy them into your own `~/.claude/CLAUDE.md`, which Claude reads at the start of every session.
 
-Open link:{cc-memory-blob}/CLAUDE.md[CLAUDE.md of cc-memory] and copy the sections you want:
+Open link:{cc-memory-blob}/CLAUDE.md[CLAUDE.md of cc-memory], switch to the raw view, and copy the sections you want:
 
 [cols="1,2"]
 |===
 |Section |What Claude does with it
 
 |Memory Lifecycle Awareness
-|Verifies a `questioned` memory before using it, and writes `last-validated` into new and updated memories.
+|Verifies a `questioned` memory before using it, deletes memories that are no longer valid, and writes `last-validated` into new and updated memories.
 
 |Cross-Project Insights
 |Looks for earlier insights when a task spans several projects, and offers to save new ones.
@@ -275,7 +293,7 @@ Change it if you chose your folder with the variable.
 
 Take this way if you want to change the code of the plugin.
 Do it instead of the installation from the marketplace, not in addition.
-Besides uv and jq you need `git` and `make`.
+You also need `make`.
 
 . <<vault,Choose the vault folder>> as described above.
 
@@ -310,6 +328,8 @@ Claude Code deletes the old folder some time later, 14 days after the update at 
 ----
 claude plugin update memory@cc-rhuss-marketplace
 ----
++
+If it says that the plugin is already at the latest version, there is no new version and you can stop here.
 
 . Start a new session and run `/memory:sync`.
 Claude reports that the hook points to a different version and offers to fix it.
@@ -318,7 +338,7 @@ Claude reports that the hook points to a different version and offers to fix it.
 The path now contains the new version.
 
 Automatic updates are off for this marketplace unless you turn them on.
-If you do, run `/memory:sync` every week or so, because an update then happens without a step of yours.
+If you do, an update happens without a step of yours, so run `/memory:sync` at least every two weeks, before Claude Code can delete the old folder.
 
 == Remove cc-memory
 
@@ -333,7 +353,8 @@ claude plugin uninstall memory@cc-rhuss-marketplace
 +
 If you installed from source, run `make uninstall` in the clone instead.
 
-. Open `~/.claude/settings.json` and delete the entry below `hooks.SessionEnd` whose command contains `sync-memory-to-obsidian.py`.
+. Open `~/.claude/settings.json` and find the entry below `hooks.SessionEnd` whose command contains `sync-memory-to-obsidian.py`.
+Delete the whole block shown in <<registration,What the registration changes>>, from the brace before `"matcher"` to its closing brace, and a comma that is left over.
 Do not copy `settings.json.before-cc-memory` back, because you would lose all settings you changed since then.
 
 Check: no hook of cc-memory is left.
@@ -345,5 +366,16 @@ jq '.hooks.SessionEnd' ~/.claude/settings.json
 // expect: exit 0 and not-contains "sync-memory-to-obsidian"
 
 Your memories stay where they are, with the fields that the syncs added.
-The vault, the logs, the `Knowledge` sections in the `MEMORY.md` files, and anything you copied into `~/.claude/CLAUDE.md` also stay.
-If you do not want to keep these files and sections, delete them by hand.
+These things also stay, and you can remove them by hand:
+
+* In the vault, the subfolder `Claude-Memory`.
+It also contains your concepts and insights, which exist nowhere else.
+* The link, if you created one: `rm ~/claude-vault`, without a slash at the end, removes only the link.
+* The `Knowledge` sections in the `MEMORY.md` files of your projects, and the hint in `~/.claude/MEMORY.md`.
+* In `~/.claude/`, the logs, `settings.json.before-cc-memory`, `OBSIDIAN_VAULT` in your settings, and the sections you copied into `CLAUDE.md`.
+* The marketplace: `claude plugin marketplace remove cc-rhuss-marketplace` removes it, together with every other plugin you installed from it.
+
+[CAUTION]
+====
+If your vault is a folder with your own notes, never delete the folder itself, only `Claude-Memory` in it.
+====
