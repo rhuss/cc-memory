@@ -200,7 +200,7 @@ done
 ----
 // expect: lines == 0
 +
-Add a missing line above the heading `## Knowledge`.
+Add a missing line above the heading `+## Knowledge+`.
 The sync can remove everything else between this heading and the end of the file, also lines of your memories.
 
 . Compare the length of the index with the limit.

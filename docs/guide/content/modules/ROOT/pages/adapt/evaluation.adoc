@@ -199,7 +199,7 @@ mkdir -p ~/.claude/projects/-home-dev-code-shop-api/memory
 cp -Rn ~/shop-api-memories/. ~/.claude/projects/-home-dev-code-shop-api/memory/
 ----
 
-. If `memory` already had a `MEMORY.md`, add the missing lines from the old one above the heading `## Knowledge`.
+. If `memory` already had a `MEMORY.md`, add the missing lines from the old one above the heading `+## Knowledge+`.
 When everything is back, delete `memory.disabled`.
 
 If `memory.disabled` is already gone, unpack your archive in a new folder and copy the missing files from there with `cp -Rn` as above.

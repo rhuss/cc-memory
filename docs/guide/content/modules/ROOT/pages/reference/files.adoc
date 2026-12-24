@@ -47,8 +47,8 @@ The sync, only the `Knowledge` section. +
 It creates the file if it is missing.
 |Claude Code, at the start of a session. +
 The evaluation, to count the projects with a `Knowledge` section.
-|Yes, above `## Knowledge`. +
-If the project has an entry, the sync replaces everything from the first `## Knowledge` to the end, even if the text is part of a heading of your own.
+|Yes, above `+## Knowledge+`. +
+If the project has an entry, the sync replaces everything from the first `+## Knowledge+` to the end, even if the text is part of a heading of your own.
 
 |`~/.claude/MEMORY.md`
 |A line that suggests a distillation
@@ -399,19 +399,19 @@ The text has these sections:
 |===
 |Section |Content
 
-|`## Pattern`
+|`+## Pattern+`
 |What the memories have in common
 
-|`## Membership`
+|`+## Membership+`
 |The members, under "Core", "Related", and "Peripheral". +
 Each line starts with `project/file` in backticks. +
 The sync takes the projects from here, so keep the heading and the backticks as they are. +
 Upper and lower case do not matter in the project.
 
-|`## Related Concepts`
+|`+## Related Concepts+`
 |Links to other concepts
 
-|`## Evolution`
+|`+## Evolution+`
 |One line for the creation, and at least one for each later distillation that found the pattern again, even without a change
 |===
 
@@ -458,7 +458,7 @@ If you add `status: retired` or `status: revised`, the insight is missing under 
 [#entry]
 == Knowledge entry
 
-The sync writes one line per concept or insight below `## Knowledge` in `MEMORY.md`:
+The sync writes one line per concept or insight below `+## Knowledge+` in `MEMORY.md`:
 
 [source,text]
 ----

@@ -48,6 +48,6 @@ upstream:
   target: github
 
 branding:
-  wordmark: The cc-memory guide
+  wordmark: cc-memory
   theme: neutral
   footer: none

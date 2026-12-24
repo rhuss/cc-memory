@@ -45,7 +45,7 @@ Claude-Memory
 Do not edit them, edit the memory in `~/.claude/projects/<project>/memory/` instead.
 Only when you deleted the memory is the copy the last version, and the sync leaves it alone.
 * *`concepts`* holds originals that you may edit.
-Keep `name`, the heading `## Membership`, and the paths in backticks below it, because the sync needs them.
+Keep `name`, the heading `+## Membership+`, and the paths in backticks below it, because the sync needs them.
 `/memory:distill` updates concepts later and xref:use/distill.adoc#later[deletes weak ones].
 * *`insights`* holds originals that you may edit, and cc-memory does not overwrite them.
 * *`MOC-Claude-Memory.md`* is the index, which the sync writes anew whenever it copies a memory.

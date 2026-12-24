@@ -23,8 +23,8 @@ The examples use the concept `look-before-you-change` and the project `shop-api`
 [CAUTION]
 ====
 Do not edit the `Knowledge` section or add notes below it.
-The next sync replaces everything from the first `## Knowledge` in `MEMORY.md` to the end of the file.
-It also finds this text inside a heading of your own, such as `### Knowledge of the shop`, and removes what follows.
+The next sync replaces everything from the first `+## Knowledge+` in `MEMORY.md` to the end of the file.
+It also finds this text inside a heading of your own, such as `+### Knowledge of the shop+`, and removes what follows.
 ====
 
 == What the line is made of
@@ -112,7 +112,7 @@ Leave memories from at least two projects, because a distillation marks a concep
 Other projects that have the line only through the broader concept lose it as well.
 To find the file, `grep -l 'look-before-you-change' ~/claude-vault/Claude-Memory/concepts/*.md` lists all files that contain the name.
 . Run `/memory:sync`.
-. If this was the only concept or insight of `shop-web`, delete its section by hand, from `## Knowledge` to the end of `MEMORY.md`.
+. If this was the only concept or insight of `shop-web`, delete its section by hand, from `+## Knowledge+` to the end of `MEMORY.md`.
 The sync does not touch the section of a project without entries.
 
 Check: the line is gone.

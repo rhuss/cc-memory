@@ -262,7 +262,7 @@ The `m` gives the file the current time.
 Without it, the file keeps its old date, and the next sync does not copy it to the vault.
 
 . If its line in `MEMORY.md` is gone, add it again, so that Claude can find the memory.
-Put it above the `## Knowledge` section, because the sync removes everything else below that heading.
+Put it above the `+## Knowledge+` section, because the sync removes everything else below that heading.
 
 If the memory was deleted as a duplicate, the next run can merge it again.
 
