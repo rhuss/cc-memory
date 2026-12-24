@@ -1,6 +1,276 @@
 = Check your memories with lint
-:guide-no-sources:
 
-// STUB
+// Sources:
+// cc-memory:memory/commands/lint.md:8,17-26
+// cc-memory:memory/skills/lint/SKILL.md:14-43,45-70,72-78
+// cc-memory:memory/skills/triage/SKILL.md:14-16,44-60,109-127,139,156-162
+// cc-memory:memory/skills/distill/SKILL.md:17-19,61-76,87-120,150-164,176-194,408-422,430
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:270-275,373-388,395-431,584-592,648-659,666-770,780-841,954-1049
+// cc-memory:CLAUDE.md:15-22
+// url:https://code.claude.com/docs/en/memory
 
-This page is not written yet.
+The sync, the script that runs when a session ends, finds old memories by comparing dates.
+It does not notice when two memories say the opposite, because for that somebody has to read them.
+`/memory:lint` lets Claude read them all and report what does not fit together.
+
+The report has three kinds of findings:
+
+* *Contradictions*: two memories make conflicting statements about the same subject.
+* *Orphans*: a memory has no link to another memory, and no other memory links to it.
+* *Gaps*: several memories mention a topic, but none of them covers it as a whole.
+
+== Run lint
+
+. In any Claude Code session, run:
++
+[source,text]
+----
+/memory:lint
+----
++
+It covers the memories of all projects, including those already marked as `questioned`.
+
+. Look at the number after "Scanned" at the top of the report.
+It should match the number of your memory files:
++
+[source,bash]
+----
+ls ~/.claude/projects/*/memory/*.md | grep -vc '/MEMORY.md$'
+----
++
+If the report shows a much smaller number, Claude has not read everything, so ask it to scan the rest.
+
+. Go through the findings.
+They are Claude's judgment, so read the memories themselves before you change anything.
+
+The report always has the same sections.
+This is the frame that Claude fills in:
+
+[source,markdown]
+----
+# Memory Lint Report
+
+**Scanned**: {count} memories across {project_count} projects
+**Filtered**: active and questioned only
+
+## Contradictions
+
+{findings or "None found."}
+
+## Orphans
+
+{findings or "None found."}
+
+## Gaps
+
+{findings or "None found."}
+
+## Summary
+
+{count of findings by type, or "No issues found. All memories are healthy."}
+----
+
+It appears only in the session and is not saved to a file.
+
+"All memories are healthy" means that lint found none of these three problems.
+A memory can still be out of date.
+
+== Contradictions: decide which one is true
+
+Start with these, because Claude may follow the wrong one of the two.
+Suppose lint reports this pair:
+
+[cols="1,2,3"]
+|===
+|Project |Memory |Text
+
+|`shop-api`
+|`bundle-related-changes`
+|Put related changes into one pull request.
+
+|`shop-web`
+|`small-pull-requests`
+|Split every change into small pull requests.
+|===
+
+First check whether both memories belong to the same project.
+Each project has its own memory folder, and a session loads only the index of its own project.
+Two projects can therefore have different rules without getting in each other's way.
+Within one project, Claude can come across both memories, and you should settle the question.
+
+Lint suggests one of three solutions:
+
+[cols="1,2,3"]
+|===
+|Suggestion |When it fits |What to do
+
+|Scope
+|Both are right, each in its own situation.
+|Add to each memory when it applies, for example "In `shop-api`, reviewers want related changes together."
+
+|Retire
+|One of them is outdated.
+|Delete its file and its line in `MEMORY.md`.
+Do not give it the status `retired` instead: Claude could still open it, but neither the sync nor lint would check it any more.
+
+|Merge
+|Both are partly right and belong to the same project.
+|Write one memory that covers both cases, and delete the other.
+|===
+
+Be careful with a merge across projects.
+The merged memory is in the folder of one project, and the other project loses its rule.
+
+=== If you cannot decide now
+
+Lint also recommends marking the less certain memory as `questioned`.
+If you agree, its front matter looks like this:
+
+[source,yaml]
+----
+name: small-pull-requests
+description: Split every change into small pull requests
+metadata:
+  type: feedback
+status: questioned
+questioned-reason: contradiction
+last-validated: 2026-12-24
+----
+
+The mark is a reminder for you.
+Claude can still open the memory, and the contradiction is still there.
+
+xref:use/triage.adoc[`/memory:triage`] always asks you about a memory with this reason and never confirms it by itself.
+It shows you only the marked memory, though, not the one it contradicts.
+Correct the text first, and then choose *Keep* in the triage.
+
+Check: no contradiction is waiting for a decision any more.
+
+[source,bash]
+----
+grep -r --include='*.md' '^questioned-reason: contradiction' ~/.claude/projects/*/memory
+----
+// expect: lines == 0
+
+== Orphans: a link is not required
+
+An orphan is not a mistake.
+Claude finds a memory through its line in `MEMORY.md`, with or without links to other memories.
+
+Lint counts only links between the memory files themselves, written as `+[[name]]+`.
+These do not count:
+
+* The line in `MEMORY.md`.
+* Links that the sync adds to the copies in the vault, the folder where cc-memory collects your memories.
+They are not in the original files, which are the ones lint reads.
+
+Ask two questions about each orphan:
+
+. Is it still true and useful?
+If not, delete it.
+. Would somebody who reads it also need another memory?
+If so, add a link.
+
+If the memory is useful and stands on its own, leave it as it is.
+Do not add a link only to shorten the report.
+
+For example, `payment-provider-switch` in `shop-api` says that payments move to a new provider in spring.
+Another memory, `payment-test-accounts`, lists the test accounts of the old provider.
+Whoever reads the first one should know about the second, so a link makes sense:
+
+[source,markdown]
+----
+The old provider stays active until the switch.
+Its test accounts are in [[reference_payment-test-accounts]].
+----
+
+The name in the brackets is the file name without `.md`, as in the index of the vault.
+
+== Gaps: find the right place first
+
+Suppose three memories mention the staging system:
+
+* `shop-web`: the address of the staging shop
+* `shop-api`: run payment tests only on staging
+* `infra-scripts`: staging is rebuilt every Monday
+
+No memory describes staging as a whole, so lint suggests writing one.
+Before you agree, think about who needs it, because a memory reaches only the project it is stored in:
+
+[cols="1,1"]
+|===
+|Situation |Where the summary belongs
+
+|All mentions are in one project.
+|In a memory of this project.
+Open a session there and ask Claude to remember it.
+
+|Several projects need the same facts or preferences, as in the example.
+|In `~/.claude/CLAUDE.md`, your own instructions for all projects.
+
+|Several projects follow the same approach, such as "look before you change something".
+|In a concept, a shared pattern that xref:use/distill.adoc[`/memory:distill`] writes to the vault.
+The projects it came from get a line about it in their `MEMORY.md`.
+
+|The memories only share a word.
+|Nowhere.
+Ignore the finding.
+|===
+
+== Let Claude apply a change
+
+Lint tells Claude to change no memory without your explicit confirmation.
+This is an instruction to Claude and not a technical lock, so name exactly what you want:
+
+[source,text]
+----
+Delete small-pull-requests in shop-web and its line in MEMORY.md. Leave everything else as it is.
+----
+
+After a change, Claude is told to run a sync, which updates the vault.
+If you edit the files yourself instead, the sync at the end of the session does it.
+
+[CAUTION]
+====
+There is no undo.
+When a memory is rewritten or merged, the next sync also overwrites its copy in the vault, and the old text is gone.
+When a memory is deleted, the copy stays, but only with the text of the last sync.
+Save the old text first if you may need it again.
+====
+
+== What lint does not check
+
+* *Memories in subfolders.*
+Lint looks only at files directly in the `memory` folder.
+A file such as `memory/payments/refunds.md` is left out, although the sync copies it.
+* *`CLAUDE.md` files.*
+A memory that contradicts your own instructions is not reported.
+To find conflicts between the instruction files, run `/doctor prompt-audit`, which is part of Claude Code.
+* *Duplicates.*
+Two memories that say the same are a case for `/memory:distill`.
+* *Statements that are wrong but contradict nothing.*
+Lint compares your memories with each other, not with your code.
+
+== Lint, triage, or distill
+
+[cols="1,2,3"]
+|===
+|Command |Use it when |What it changes
+
+|`/memory:lint`
+|You want to know whether your memories fit together.
+|Nothing, unless you agree.
+
+|xref:use/triage.adoc[`/memory:triage`]
+|Memories are marked as `questioned`.
+|It confirms some old feedback by itself.
+For the rest, you choose between keeping and deleting.
+
+|xref:use/distill.adoc[`/memory:distill`]
+|You have many similar memories, or want to find patterns across projects.
+|It merges duplicates and shortens wordy memories without asking.
+It asks you about contradictions, and writes concepts to the vault.
+|===
+
+If lint reports many contradictions, `/memory:distill` can take you through them one at a time and shows both texts each time.
+Remember that it also merges and shortens other memories in the same run.

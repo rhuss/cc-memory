@@ -30,3 +30,8 @@ rules:
       - 'Skip remaining'
       - '^\[CAUTION\]'
       - 'time-sensitive|time sensitive'
+  - glob: "content/modules/ROOT/pages/use/lint.adoc"
+    require:
+      - 'Contradictions'
+      - 'Orphans'
+      - 'Gaps'
