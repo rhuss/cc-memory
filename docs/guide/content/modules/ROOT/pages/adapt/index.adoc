@@ -16,20 +16,22 @@
 // url:https://code.claude.com/docs/en/settings-reference
 // url:https://code.claude.com/docs/en/plugins/loading
 // url:https://obsidian.md/help/data-storage
+// url:https://obsidian.md/help/obsidian
 
 You have cc-memory running, but it does not quite fit the way you work.
 Perhaps it asks you about notes that are still true, it writes to a folder where you never look, or Claude ignores a rule that you taught it in three projects.
 This section shows you how to change that.
-You can then spend less time on reviews, read all notes in a folder of your choice, and decide in which projects Claude sees a line about a shared rule.
+You can then spend less time on reviews, read all notes in a folder of your choice, and decide in which projects Claude is reminded of a shared rule.
 You can also test whether Claude follows such notes at all.
 
 cc-memory is a plugin for Claude Code that looks after the notes Claude takes in each project, the _memories_.
-On its own, Claude Code keeps them separately for each project.
+On its own, Claude Code keeps them separately for each project, so what it learned in one stays there.
 When a session ends, a script of the plugin runs, the _sync_, and you can adapt what it does:
 
 * It copies new and changed memories to one folder, the _vault_.
+You can read it with any editor, or with Obsidian, a Markdown editor and knowledge base app, but you do not need Obsidian.
 * It marks memories that may be out of date as `questioned`, so that you can review them.
-* It writes a line about each _concept_, a pattern shared by memories from several projects, to the `MEMORY.md` of these projects.
+* It writes a line about each _concept_, a pattern that `/memory:distill` finds in memories from several projects, to the `MEMORY.md` of these projects.
 Claude Code loads the beginning of this file when a session starts.
 
 If you have not installed the plugin yet, begin with xref:use/index.adoc[Use cc-memory].
@@ -48,16 +50,16 @@ cc-memory works without any configuration, so change only what bothers you.
 
 |My notes are in Obsidian, or in another folder of my own.
 |xref:adapt/configuration.adoc#use-another-folder[Use another folder] lets cc-memory write there.
-If your vault already has concepts, or insights that you filed with `/memory:insight`, follow xref:adapt/vault.adoc#move-the-vault[Move the vault] instead, because a new setting alone leaves them in the old folder.
+If your vault already has concepts, or insights, the cross-project findings that you filed with `/memory:insight`, follow xref:adapt/vault.adoc#move-the-vault[Move the vault] instead, because a new setting alone leaves them in the old folder.
 
 |I am asked too often about memories that are still true, or old ones stay too long.
-|xref:adapt/configuration.adoc#staleness[Review memories sooner or later] explains the three thresholds, in days.
+|xref:adapt/configuration.adoc#staleness[Review memories sooner or later] explains the thresholds that matter, in days.
 
-|I want to search the vault, edit it, or take back what `/memory:distill` did to a concept.
-|xref:adapt/vault.adoc[Shape the memory vault] says which files you may edit, and shows how to search them, open them in Obsidian, and keep a history with git.
+|I want to search the vault, edit it, or be able to undo what `/memory:distill` does to a concept.
+|xref:adapt/vault.adoc[Shape the memory vault] says which files you may edit, and shows how to search them, open them in Obsidian, and keep a history with git, which you have to set up before the distillation that you want to undo.
 
 |Claude ignores a concept, or a concept shows up in the wrong project.
-|xref:adapt/knowledge-surfacing.adoc[Tune what Claude sees] shows how to change the line about a concept and the projects that get it.
+|xref:adapt/knowledge-surfacing.adoc[Tune what Claude sees] shows how to change the line about a concept and the projects that get it, and how to say xref:adapt/knowledge-surfacing.adoc#contexts[for which kind of work it matters].
 No wording guarantees that Claude opens the concept.
 
 |Does it help at all?
@@ -70,7 +72,7 @@ Read the page before you start the script, because it renames memory folders dur
 
 *Edit the original, not a copy.*
 The original of a memory is in `~/.claude/projects/<project>/memory/`.
-The sync only copies from there to the vault, so an edit to the copy does not reach Claude, and it is lost the next time the sync copies this memory.
+The sync copies memories in one direction, from there to the vault, so an edit to the copy does not reach Claude, and it is lost the next time the sync copies this memory.
 Concepts and insights are the other way round: their originals are in the vault, so edit them there.
 
 *Keep your settings out of the plugin folder.*
