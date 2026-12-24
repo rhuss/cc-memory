@@ -4,7 +4,8 @@
 // cc-memory:memory/scripts/eval-memory.py:173-216,223-287,294-598,605-638,646-673,1020-1050,1057-1178
 // cc-memory:memory/scripts/eval-memory.py:1181-1216,1242-1364,1367-1432,1440-1485,1493-1569,1577-1653,1673-1674
 // cc-memory:memory/scripts/eval-memory.py:1685-1800,1808-1850,1858-1927,1935-2014,2022-2122,2130-2170,2178-2327
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,200-230,508-527,572-651
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:200-230,285-303,508-527,572-651,1032-1049
+// marketplace:.claude-plugin/marketplace.json:2,95-100
 // url:https://code.claude.com/docs/en/memory
 // url:https://code.claude.com/docs/en/hooks
 // url:https://code.claude.com/docs/en/plugins/cli-reference
@@ -27,7 +28,7 @@ ls "$EVAL"
 // expect: contains "/scripts/eval-memory.py"
 +
 The other commands use `$EVAL`, so stay in this terminal.
-If you set `OBSIDIAN_VAULT` in `settings.json`, export the same value here, because a terminal does not read that file.
+If you set `OBSIDIAN_VAULT` or `MEMORY_OUTPUT_DIR` in `settings.json`, export the same values here, otherwise the script does not find your concepts.
 
 . Run the script, which does not start Claude for this:
 +
@@ -97,6 +98,7 @@ uv run "$EVAL" --probes-only --probes kraken-variable,pineapple,kelvin
 
 Check: right after the run, this counts nine results, and none is `error`.
 The script itself reports success even if every call failed.
+A second run within five minutes is counted as well.
 
 [source,bash]
 ----
@@ -119,6 +121,8 @@ kraken-variable    fail       pass       pass       memory-helps     no-differen
 pineapple          fail       pass       pass       memory-helps     no-difference
 kelvin             fail       pass       pass       memory-helps     no-difference
 ----
+
+`N->P` compares `None` with `Project`, and `P->C` compares `Project` with `Concept`.
 
 * *`fail`, `pass`, `pass`:* Claude follows the test memories.
 The last column says `no-difference` because the trigger words had nothing left to improve.
@@ -161,9 +165,11 @@ If your vault is another folder, change the path:
 
 [source,bash]
 ----
-rm -rf ~/.claude/eval/cc-memory ~/.claude/projects/*-claude-eval-cc-memory-project
+rm -rf ~/.claude/eval/cc-memory ~/.claude/projects/*--claude-eval-cc-memory-project
 rm -f ~/claude-vault/Claude-Memory/project/feedback_{kelvin_only,kraken_variable,pineapple_errors}.md
 ----
+
+Then run `/memory:sync --force`, which writes the index of the vault again.
 
 [#others]
 == Leave the other ten probes alone
@@ -196,4 +202,5 @@ cp -Rn ~/shop-api-memories/. ~/.claude/projects/-home-dev-code-shop-api/memory/
 . If `memory` already had a `MEMORY.md`, add the missing lines from the old one above the heading `## Knowledge`.
 When everything is back, delete `memory.disabled`.
 
-If `memory.disabled` is already gone, take the memories from your archive, or from the copies of the last sync in the vault.
+If `memory.disabled` is already gone, unpack your archive in a new folder and copy the missing files from there with `cp -Rn` as above.
+Without an archive, take the texts from the copies in the vault.

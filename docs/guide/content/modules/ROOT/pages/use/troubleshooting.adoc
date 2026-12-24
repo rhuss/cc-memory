@@ -320,43 +320,13 @@ If the evaluation is killed, the folder keeps this name.
 [CAUTION]
 ====
 Do not start another evaluation before you have a copy of `memory.disabled`.
-If Claude Code has created a new `memory` folder in the meantime, the next evaluation can delete `memory.disabled` with your memories.
+If Claude Code has created a new `memory` folder in the meantime, the next test of this project deletes `memory.disabled` with your memories.
 ====
 
-. Look for such folders with `ls -d ~/.claude/projects/*/memory.disabled`.
-An error means that there is none.
-
-. Copy each one to a new folder, here for `shop-api`:
-+
-[source,bash]
-----
-cp -R ~/.claude/projects/-home-dev-code-shop-api/memory.disabled ~/shop-api-memories
-----
-
-. Bring back the memories that are missing.
-Files that are already in `memory` stay as they are:
-+
-[source,bash]
-----
-mkdir -p ~/.claude/projects/-home-dev-code-shop-api/memory
-cp -Rn ~/shop-api-memories/. ~/.claude/projects/-home-dev-code-shop-api/memory/
-----
-
-. If `memory` already had a `MEMORY.md`, add the missing lines from the old one.
-
-Keep your copy until everything is back.
-If `memory.disabled` is already gone, the vault still has the copies from the last sync.
+xref:adapt/evaluation.adoc#restore[Bring memories back after an interruption] shows how to copy the folder and restore the memories.
 
 == The evaluation shows "no-difference" everywhere
 
-The evaluation asks Claude the same questions without memories (`None`), with memories (`Project`), and with trigger words for concepts as well (`Concept`).
-If an earlier evaluation was interrupted, read the section above first.
-Then look at these three columns for `kraken-variable`, `pineapple`, and `kelvin`:
-
-* *`fail` everywhere:* Claude did not use the test memories.
-Run `/memory` and look whether auto memory is on.
-Start the evaluation in a terminal, not through Claude, because auto memory can be off in a session that another session started, and you cannot turn it on there.
-* *`pass` everywhere:* Claude gave the expected answer without memories too.
-Look for the same rules in your own `~/.claude/CLAUDE.md`, or repeat the evaluation with `--recreate-fixture`, which builds its test project again.
-* *`fail`, `pass`, `pass`:* the memories work.
-Only the last comparison says `no-difference`, because the trigger words had nothing left to improve.
+This is not an error by itself.
+If only the last column says `no-difference`, the memories work, and the trigger words had nothing left to improve.
+xref:adapt/evaluation.adoc#results[Read the result] explains the other combinations.
