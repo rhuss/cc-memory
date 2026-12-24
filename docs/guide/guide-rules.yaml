@@ -122,3 +122,8 @@ rules:
     require:
       - 'CLAUDE\.md'
       - 'xref:use/install\.adoc'
+  - glob: "content/modules/ROOT/pages/index.adoc"
+    require:
+      - 'include::(ROOT:)?partial\$baseline-note\.adoc\[\]'
+      - 'xref:use/index\.adoc'
+      - 'xref:adapt/index\.adoc'
