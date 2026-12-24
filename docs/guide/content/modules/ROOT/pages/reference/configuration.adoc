@@ -1,17 +1,22 @@
 = Configuration reference
 
 // Sources:
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,53-80,282-306,362-370,438-459,466,508-528
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-569,584-592,595-603,610-617,635,666-735,742-770
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,53-80,282-306,362-388,438-459,466,484-500,508-528
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-569,584-592,595-603,610-617,635,648-659,666-735,742-770
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:777,781,844,872,942-956,972,1001,1019,1032-1049,1089-1127
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:1134-1204,1211-1258,1265-1294,1301-1326
-// cc-memory:memory/scripts/eval-memory.py:199-204,223,294-295,605-632,1057-1178,1465-1471,1660-1674
+// cc-memory:memory/scripts/eval-memory.py:199-204,223,262-287,294-295,605-632,1057-1178,1181-1216,1465-1471,1660-1674
 // cc-memory:memory/scripts/register-hook.sh:12-22,31
 // cc-memory:memory/knowledge/config.yaml:1-62
 // cc-memory:memory/skills/distill/SKILL.md:21-29,168,178,387-392
 // cc-memory:memory/skills/insight/SKILL.md:83-90
+// cc-memory:Makefile:3-4,10-15
+// cc-memory:.claude-plugin/marketplace.json:2
+// marketplace:.claude-plugin/marketplace.json:2
 // url:https://code.claude.com/docs/en/env-vars
 // url:https://code.claude.com/docs/en/memory
+// url:https://code.claude.com/docs/en/hooks
+// url:https://code.claude.com/docs/en/plugins/loading
 
 This page lists every setting of cc-memory: environment variables, the keys of `config.yaml`, and the values that are fixed in the code.
 xref:adapt/configuration.adoc[Configure cc-memory] explains which of them are worth changing, and xref:adapt/configuration.adoc#variables[Set a variable] shows where to put a variable.
@@ -56,8 +61,8 @@ A missing or unreadable date counts as too old.
 |`STALENESS_INACTIVE_NO_REFS_DAYS`
 |60
 |Sync script
-|Replaces `STALENESS_VALIDATION_DAYS` for a memory that has the field `last-referenced` or `referenced-count`, but a count of 0 or none.
-The sync itself never writes a 0, it starts to count at 1.
+|Applies instead of `STALENESS_VALIDATION_DAYS` when a memory has `last-referenced` or `referenced-count`, and the count is 0 or missing.
+The sync starts to count at 1, so it never causes this case itself.
 
 |`STALENESS_ACTIVE_PROTECTION_DAYS`
 |30
@@ -67,7 +72,8 @@ The sync itself never writes a 0, it starts to count at 1.
 |`PROJECT_INACTIVITY_DAYS`
 |60
 |Sync script
-|All memories of a project become `questioned` when none of its memory files has changed for more than this number of days.
+|All active memories of a project become `questioned` when none of its memory files has changed for more than this number of days.
+If one of the rules above marks a memory of the project in the same sync, its file counts as changed, and the others get this time again.
 The protection above does not apply to this rule.
 
 |`CONTEXTS_MAX_TAGS_PER_MEMORY`
@@ -96,6 +102,13 @@ An entry in the `Knowledge` section always shows at most five tags.
 
 `/memory:insight`, `/memory:distill`, and the evaluation get the folder from the sync script, so the first two variables apply to them as well.
 xref:overview/memory-lifecycle.adoc#when-a-memory-is-questioned[When a memory is questioned] explains how the four thresholds work together.
+The sync never marks a memory with the status `retired` or `revised`.
+
+[WARNING]
+====
+Do not set the two `EVAL_` variables to a project of your own.
+The probes rename its memory folder and ask Claude to commit changes, add a hook, or post to LinkedIn, see xref:adapt/evaluation.adoc#others[Leave the other ten probes alone].
+====
 
 [#invalid]
 === Invalid values
@@ -108,6 +121,10 @@ xref:overview/memory-lifecycle.adoc#when-a-memory-is-questioned[When a memory is
 |The sync script stops with a `ValueError` and exit code 1, and writes nothing to the log.
 `--output-dir` and the evaluation fail in the same way, because they load the same script.
 This includes `CONTEXTS_MAX_TAGS_PER_ENTRY`, although it has no effect.
+
+|A very large number such as `999999` in one of the three `STALENESS_` variables
+|The sync logs `Phase staleness failed` and continues with the other steps.
+No memory is marked because of its age.
 
 |A negative number in `CONTEXTS_MAX_TAGS_PER_MEMORY`
 |When there is a tag to add, the sync logs `Phase context tagging failed` and continues with the other steps.
@@ -155,7 +172,8 @@ If it is empty, the sync looks at <<fixed,transcripts of cc-deck>> instead.
 == Keys of config.yaml
 
 The file is `knowledge/config.yaml` in the folder of the plugin, and `memory/knowledge/config.yaml` in the repository.
-An update of the plugin replaces it.
+With an installation from the marketplace, an update brings a new file, and your changes are no longer used.
+With an xref:use/install.adoc#from-source[installation from source], the file is in your clone and keeps them.
 
 [cols="4,3,2,5"]
 |===
@@ -223,7 +241,7 @@ The sync skips any other tag and logs `Skipping invalid context tag`.
 |`contexts.skill_mapping`
 |<<mapping,eleven names>>
 |Sync script
-|Leads from the name of a skill to a tag.
+|Assigns a tag to the name of a skill.
 
 |`contexts.max_tags_per_memory`
 |8
@@ -291,7 +309,7 @@ The eight tags are `writing`, `debugging`, `reviewing`, `implementing`, `configu
 |`researching`
 |===
 
-* A name matches every skill that contains it, and the first match in the list counts.
+* A name matches every skill that contains it, and the first match in the order of the file counts.
 * If several skills lead to different tags, the sync takes the first tag in alphabetical order.
 * With transcripts, a name that ends with a colon never matches.
 
@@ -299,7 +317,7 @@ The eight tags are `writing`, `debugging`, `reviewing`, `implementing`, `configu
 == Fixed values
 
 No setting changes these values.
-Paths that start with `.last` or `.sync`, and the names of folders without a path, are relative to the folder that cc-memory writes to, by default `~/claude-vault/Claude-Memory`.
+`concepts`, `insights`, `MOC-Claude-Memory.md`, `.last-sync`, `.last-distill`, and `.sync-lock` are in the folder that cc-memory writes to, by default `~/claude-vault/Claude-Memory`.
 
 [cols="3,4,5"]
 |===
@@ -324,7 +342,8 @@ Paths that start with `.last` or `.sync`, and the names of folders without a pat
 |Folders for links
 |`04-Zettelkasten/permanent`, `01-Projects`
 |Relative to the vault.
-The sync turns the names of the Markdown files directly in these folders into links when they occur in a memory.
+In the copy of a memory, the sync turns the first occurrence of each file name from these folders into a link, and lists the links under "Related" at the end.
+It does not look into subfolders.
 
 |Time of the last sync
 |`.last-sync`
