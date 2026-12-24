@@ -1,6 +1,378 @@
 = Configuration reference
-:guide-no-sources:
 
-// STUB
+// Sources:
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:27-46,53-80,282-306,362-370,438-459,466,508-528
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:566-569,584-592,595-603,610-617,635,666-735,742-770
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:777,781,844,872,942-956,972,1001,1019,1032-1049,1089-1127
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1134-1204,1211-1258,1265-1294,1301-1326
+// cc-memory:memory/scripts/eval-memory.py:199-204,223,294-295,605-632,1057-1178,1465-1471,1660-1674
+// cc-memory:memory/scripts/register-hook.sh:12-22,31
+// cc-memory:memory/knowledge/config.yaml:1-62
+// cc-memory:memory/skills/distill/SKILL.md:21-29,168,178,387-392
+// cc-memory:memory/skills/insight/SKILL.md:83-90
+// url:https://code.claude.com/docs/en/env-vars
+// url:https://code.claude.com/docs/en/memory
 
-This page is not written yet.
+This page lists every setting of cc-memory: environment variables, the keys of `config.yaml`, and the values that are fixed in the code.
+xref:adapt/configuration.adoc[Configure cc-memory] explains which of them are worth changing, and xref:adapt/configuration.adoc#variables[Set a variable] shows where to put a variable.
+
+"Sync script" means `sync-memory-to-obsidian.py`, which copies the memories to the vault.
+"Evaluation" means `eval-memory.py`.
+
+[#variables]
+== Environment variables
+
+[cols="4,2,2,5"]
+|===
+|Variable |Default |Read by |Effect
+
+|`OBSIDIAN_VAULT`
+|`~/claude-vault`
+|Sync script
+|The vault.
+The folder has to exist, otherwise the sync ends with an error.
+Takes precedence over the key `vault_path`.
+
+|`MEMORY_OUTPUT_DIR`
+|`Claude-Memory`
+|Sync script
+|The folder in the vault that cc-memory writes to.
+The sync creates it.
+An absolute path replaces the path of the vault, but `~` is not expanded here.
+Takes precedence over the key `output_dir`.
+
+|`MEMORY_SYNC_FORCE`
+|not set
+|Sync script
+|With `1`, the sync copies all memories and not only the changed ones, like the option `--force`.
+Any other value has no effect.
+
+|`STALENESS_VALIDATION_DAYS`
+|90
+|Sync script
+|A memory becomes `questioned` when its `last-validated` is older than this number of days.
+A missing or unreadable date counts as too old.
+
+|`STALENESS_INACTIVE_NO_REFS_DAYS`
+|60
+|Sync script
+|Replaces `STALENESS_VALIDATION_DAYS` for a memory that has the field `last-referenced` or `referenced-count`, but a count of 0 or none.
+The sync itself never writes a 0, it starts to count at 1.
+
+|`STALENESS_ACTIVE_PROTECTION_DAYS`
+|30
+|Sync script
+|The two rules above skip a memory whose `last-referenced` is not older than this number of days.
+
+|`PROJECT_INACTIVITY_DAYS`
+|60
+|Sync script
+|All memories of a project become `questioned` when none of its memory files has changed for more than this number of days.
+The protection above does not apply to this rule.
+
+|`CONTEXTS_MAX_TAGS_PER_MEMORY`
+|8
+|Sync script
+|Highest number of context tags in a memory.
+When a new tag exceeds it, the oldest tags go.
+Takes precedence over the key `contexts.max_tags_per_memory`.
+
+|`CONTEXTS_MAX_TAGS_PER_ENTRY`
+|5
+|Sync script
+|*No effect.*
+An entry in the `Knowledge` section always shows at most five tags.
+
+|`EVAL_CC_MEMORY_DIR`
+|`~/Development/context-engineering/cc-memory`
+|Evaluation
+|Project folder for the probes `em-dash`, `staccato`, `here-is`, `cross-project`, `og-image`, and `search-first`.
+
+|`EVAL_CC_SUPERPOWERS_DIR`
+|empty
+|Evaluation
+|Project folder for the probes `preserve-hooks`, `trait-reg`, `verify-config`, and `no-auto-merge`.
+|===
+
+`/memory:insight`, `/memory:distill`, and the evaluation get the folder from the sync script, so the first two variables apply to them as well.
+xref:overview/memory-lifecycle.adoc#when-a-memory-is-questioned[When a memory is questioned] explains how the four thresholds work together.
+
+[#invalid]
+=== Invalid values
+
+[cols="3,5"]
+|===
+|Value |Result
+
+|Text, a decimal number, or an empty value in one of the six variables with a number
+|The sync script stops with a `ValueError` and exit code 1, and writes nothing to the log.
+`--output-dir` and the evaluation fail in the same way, because they load the same script.
+This includes `CONTEXTS_MAX_TAGS_PER_ENTRY`, although it has no effect.
+
+|A negative number in `CONTEXTS_MAX_TAGS_PER_MEMORY`
+|When there is a tag to add, the sync logs `Phase context tagging failed` and continues with the other steps.
+
+|`0` in `CONTEXTS_MAX_TAGS_PER_MEMORY`
+|When there is a tag to add, the memory loses all its tags.
+
+|An empty `OBSIDIAN_VAULT` or `MEMORY_OUTPUT_DIR`
+|Counts as not set.
+
+|A folder that does not exist in `OBSIDIAN_VAULT`
+|The sync prints and logs `Obsidian vault not found at` with the path, and ends with exit code 1.
+
+|A folder that does not exist in one of the `EVAL_` variables
+|The evaluation skips the probes with a warning.
+A path that starts with `~` counts as missing, unless your shell has expanded it.
+|===
+
+[#claude-code-variables]
+== Variables that are not settings of cc-memory
+
+The sync script reads these three variables as well, but they are not meant for configuring cc-memory.
+
+[cols="3,3,5"]
+|===
+|Variable |Meaning |Effect on the sync
+
+|`CLAUDE_CODE_SAFE_MODE`
+|`1` starts Claude Code in safe mode.
+|With `1`, the sync ends at once with exit code 0, without a log line.
+`--output-dir` still works.
+
+|`CLAUDE_CODE_SIMPLE`
+|`1` runs Claude Code with a minimal system prompt and few tools.
+|The same.
+
+|`CLAUDE_SKILL_INVOCATIONS`
+|The script expects the names of the used skills here, separated by commas.
+Claude Code's list of variables does not contain it.
+|The sync derives a context tag from the names.
+If it is empty, the sync looks at <<fixed,transcripts of cc-deck>> instead.
+|===
+
+[#config-yaml]
+== Keys of config.yaml
+
+The file is `knowledge/config.yaml` in the folder of the plugin, and `memory/knowledge/config.yaml` in the repository.
+An update of the plugin replaces it.
+
+[cols="4,3,2,5"]
+|===
+|Key |Value in the file |Read by |Effect
+
+|`vault_path`
+|`~/claude-vault`
+|Sync script
+|The vault, if `OBSIDIAN_VAULT` is not set.
+
+|`output_dir`
+|`Claude-Memory`
+|Sync script
+|The folder in the vault, if `MEMORY_OUTPUT_DIR` is not set.
+
+|`wikilink_scan_dirs`
+|`04-Zettelkasten/permanent`, `01-Projects`
+|nothing
+|*No effect.*
+The sync always uses these two folders.
+
+|`staleness.validation_threshold_days`
+|90
+|nothing
+|*No effect.*
+Use `STALENESS_VALIDATION_DAYS`.
+
+|`staleness.project_inactivity_days`
+|60
+|nothing
+|*No effect.*
+Use `PROJECT_INACTIVITY_DAYS`.
+
+|`staleness.inactive_no_refs_threshold_days`
+|60
+|nothing
+|*No effect.*
+Use `STALENESS_INACTIVE_NO_REFS_DAYS`.
+
+|`staleness.active_protection_days`
+|30
+|nothing
+|*No effect.*
+Use `STALENESS_ACTIVE_PROTECTION_DAYS`.
+
+|`distillation.suggestion_threshold`
+|20
+|`/memory:distill`
+|*No effect.*
+The command reads the key, but none of its steps uses it.
+The sync always suggests a distillation at 20.
+
+|`distillation.concepts_dir`
+|`concepts`
+|`/memory:distill`
+|Folder for the concepts that the command writes.
+Do not change it: the sync and the evaluation look only in `concepts`.
+
+|`contexts.vocabulary`
+|<<mapping,eight tags>>
+|Sync script
+|The allowed context tags.
+The sync skips any other tag and logs `Skipping invalid context tag`.
+
+|`contexts.skill_mapping`
+|<<mapping,eleven names>>
+|Sync script
+|Leads from the name of a skill to a tag.
+
+|`contexts.max_tags_per_memory`
+|8
+|Sync script
+|Highest number of tags in a memory, if `CONTEXTS_MAX_TAGS_PER_MEMORY` is not set.
+A value that is not a whole number is ignored.
+
+|`contexts.max_tags_per_entry`
+|5
+|Sync script
+|*No effect.*
+The script reads the key, but does not use the value.
+|===
+
+[#which-file]
+=== Which file the sync script reads
+
+[cols="3,5,4"]
+|===
+|Keys |File |If it is missing or not valid YAML
+
+|`vault_path`, `output_dir`
+|The `config.yaml` of the plugin folder that the script itself is in.
+|The defaults of the variables apply, without a message.
+
+|`contexts`
+|Always `~/.claude/plugins/cache/memory-plugin-development/memory/<version>/knowledge/config.yaml`.
+Only an xref:use/install.adoc#from-source[installation from source] has this file.
+With several versions, the last one in alphabetical order counts, so `0.9.0` comes after `0.10.0`.
+|The built-in values apply, which are the same as in the file of the repository.
+For invalid YAML, the log has the line `Failed to parse contexts config`.
+|===
+
+[#mapping]
+=== Context tags and skill names
+
+The eight tags are `writing`, `debugging`, `reviewing`, `implementing`, `configuring`, `planning`, `researching`, and `refactoring`.
+
+[cols="3,2"]
+|===
+|Name in `skill_mapping` |Tag
+
+|`blog:`, `prose:`
+|`writing`
+
+|`copyedit:`, `code-review`
+|`reviewing`
+
+|`simplify`
+|`refactoring`
+
+|`systematic-debugging`
+|`debugging`
+
+|`speckit-spex`, `speckit-plan`
+|`planning`
+
+|`speckit-implement`
+|`implementing`
+
+|`rosa:`
+|`configuring`
+
+|`deep-research`
+|`researching`
+|===
+
+* A name matches every skill that contains it, and the first match in the list counts.
+* If several skills lead to different tags, the sync takes the first tag in alphabetical order.
+* With transcripts, a name that ends with a colon never matches.
+
+[#fixed]
+== Fixed values
+
+No setting changes these values.
+Paths that start with `.last` or `.sync`, and the names of folders without a path, are relative to the folder that cc-memory writes to, by default `~/claude-vault/Claude-Memory`.
+
+[cols="3,4,5"]
+|===
+|What |Value |Meaning
+
+|Folder with the memories
+|`~/.claude/projects/<project>/memory/`
+|Memories that Claude Code stores elsewhere, because of `CLAUDE_CONFIG_DIR` or `autoMemoryDirectory`, are not found.
+
+|Folder for concepts
+|`concepts`
+|The sync and the evaluation read it.
+
+|Folder for insights
+|`insights`
+|`/memory:insight` writes to it, the sync reads it.
+
+|Index of the vault
+|`MOC-Claude-Memory.md`
+|The sync writes it again whenever it has copied a memory.
+
+|Folders for links
+|`04-Zettelkasten/permanent`, `01-Projects`
+|Relative to the vault.
+The sync turns the names of the Markdown files directly in these folders into links when they occur in a memory.
+
+|Time of the last sync
+|`.last-sync`
+|The time of this file decides which memories count as changed.
+
+|Time of the last distillation
+|`.last-distill`
+|`/memory:distill` renews the time of this file.
+
+|Distillation threshold
+|20 memories
+|From this number of new or changed memories since the last distillation, the sync suggests one in `~/.claude/MEMORY.md`.
+Without an earlier distillation, all memories count.
+
+|Lock
+|`.sync-lock`, 60 seconds
+|While this folder exists, another sync logs `Could not acquire lock, skipping` and ends with exit code 0.
+If it is older than 60 seconds, the next sync removes it and runs.
+
+|Log
+|`~/.claude/logs/memory-sync-<date>.log`, 7 days
+|One file per day.
+Each sync deletes the logs that have not changed for more than 7 days.
+
+|Tags per `Knowledge` entry
+|5
+|The first five in alphabetical order.
+
+|Transcripts of cc-deck
+|`~/.local/share/cc-deck/transcripts`
+|The sync searches the newest `.txt` file for the names in `skill_mapping`.
+The file has to be newer than the last sync, or, before the first sync, not older than 10 minutes.
+
+|Time limit of the hook
+|60 seconds
+|`register-hook.sh` writes it to `~/.claude/settings.json`, and restores it when it registers the hook again.
+
+|Backup of the settings
+|`~/.claude/settings.json.before-cc-memory`
+|`register-hook.sh` writes it before it changes the settings, over an earlier backup.
+
+|Test project of the evaluation
+|`~/.claude/eval/cc-memory`
+|The folder for the three probes that use invented memories.
+
+|Time limit of a probe
+|120 seconds
+|For each call of Claude by the evaluation.
+|===
+
+The folder for the results of the evaluation is an option of the script, see xref:reference/commands.adoc[Commands and scripts].
