@@ -6,7 +6,7 @@
 // cc-memory:memory/skills/distill/SKILL.md:343-385,387-422,424-434
 // cc-memory:memory/skills/triage/SKILL.md:14-16
 // cc-memory:memory/scripts/sync-memory-to-obsidian.py:237-245,282-306,395-431,464-472,534-548,584-592,595-641,666-735
-// cc-memory:memory/scripts/sync-memory-to-obsidian.py:906-920,954-978,1009-1023,1032-1049,1073-1082,1089-1127
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:906-920,954-1023,1032-1049,1073-1082,1089-1127
 // url:https://code.claude.com/docs/en/memory
 // url:https://code.claude.com/docs/en/claude-directory
 
@@ -19,17 +19,14 @@ Read this page before the first run, and make the backup it describes.
 
 == What you get
 
-Suppose Claude has noted these three rules:
-
-* `shop-api`: read the latest migration before you write a new one
-* `shop-web`: look up the design tokens before you add a color
-* `infra-scripts`: read the plan before you apply it
+Suppose Claude has noted three rules.
+In `shop-api` it reads the latest migration before it writes a new one, in `shop-web` it looks up the design tokens before it adds a color, and in `infra-scripts` it reads the plan before it applies it.
 
 The rules are about different things, but the approach is the same: look before you change something.
 A concept gives this approach a name and lists the memories it comes from.
 It is a Markdown file in the folder `concepts` of your vault, the folder where cc-memory collects its files.
 
-For the three rules, `~/claude-vault/Claude-Memory/concepts/look-before-you-change.md` could look like this (empty sections are left out):
+For the three rules, `~/claude-vault/Claude-Memory/concepts/look-before-you-change.md` could look like this, here without some fields and sections:
 
 [source,markdown]
 ----
@@ -38,13 +35,6 @@ name: look-before-you-change
 description: Read the current state before you change it
 type: concept
 status: active
-created: 2026-12-24
-last-distilled: 2026-12-24
-source-count: 3
-membership-count: 3
-specializes: []
-generalizes: []
-tensions: []
 ---
 
 ## Pattern
@@ -60,11 +50,13 @@ In `shop-api` that is the newest migration, in `shop-web` the list of design tok
 
 ### Related
 - `shop-web/feedback_check-design-tokens.md` - also looks first, but mainly to avoid a second token for the same color
-
-## Evolution
-
-- 2026-12-24: Created with 3 sources from 3 projects
 ----
+
+Each memory has one of three distances to the concept:
+
+* *Core*: a direct example of the pattern
+* *Related*: the pattern is there, but with a variation or not as the main point
+* *Peripheral*: the memory only sounds similar
 
 The sync then adds a line about the concept to the `MEMORY.md` of all three projects, the index that Claude Code loads when a session starts:
 
@@ -82,32 +74,40 @@ With a single project, Claude can still remove duplicates and shorten texts, but
 
 The sync also leaves a hint when 20 or more memory files are new or changed since the last run.
 If you have never run the command, it counts all your memories.
-The hint is in `~/.claude/MEMORY.md`.
-That is not the `MEMORY.md` of a project, which Claude Code loads by itself, so look for it yourself:
+The hint is a line with "Distillation suggested" in `~/.claude/MEMORY.md`.
+That is not the `MEMORY.md` of a project, which Claude Code loads by itself, so you have to look there.
+Ignore the link in the hint, because its file does not exist.
+The hint counts changed files, also those the sync changed itself, so it can return right after a run.
 
-[source,bash]
-----
-grep 'Distillation suggested' ~/.claude/MEMORY.md
-----
+== What Claude does without asking
 
-[source,text]
-----
-- [Distillation suggested](memory-distill-suggestion.md) - 25 memories, never distilled
-----
+* *It merges duplicates.*
+When several memories say the same thing, Claude keeps the best one, adds useful details from the others, and deletes the others.
+* *It shortens long memories.*
+This is meant for texts that repeat themselves or contain filler.
+Claude also sets `last-validated`, the date of the last check, to today.
+A shortened memory therefore looks freshly confirmed although nobody checked whether it is still true, see xref:overview/memory-lifecycle.adoc[The life cycle of a memory].
+* *It writes and updates concepts in the vault.*
+For a new pattern, Claude looks for the same approach in at least three memories from at least two projects.
+A shared word or a preference for the same tool is not enough.
+If nothing qualifies, you get no new concept, and that is a normal result.
+* *It removes weak concepts.*
+This takes two runs, see <<later>>.
 
-The link points to a file that does not exist, so ignore it.
+Pay attention to duplicates from different projects.
+Claude Code loads only the index of the project you work in.
+If `shop-api` and `shop-web` both say "Use pnpm, not npm", Claude may keep the memory in `shop-api` and delete the one in `shop-web`.
+In `shop-web`, the rule is then gone.
+Put a rule that applies everywhere into `~/.claude/CLAUDE.md`, which Claude Code loads in every project.
 
-Take the hint as a reminder, not as proof that there is something to do.
-It counts changed files, and the sync itself changes files when it updates the usage counters.
-In a project with 20 active memories, one new memory is enough to bring the hint back.
-It can even return right after a run, because the run ends with a sync.
+Memories in subfolders of the memory folder, such as `memory/payments/refunds.md`, are left out.
 
 == Save your memories first
 
 [CAUTION]
 ====
-Claude merges duplicates, deletes the extra files, and shortens long memories without asking you.
-There is no undo.
+Claude merges duplicates, deletes the extra files, and shortens long memories without asking you, and there is no undo.
+If two projects have the same rule, one of them can lose it.
 The vault does not replace a backup: it holds only the state of the last sync, and the sync at the end of the run overwrites the copies of all changed memories.
 ====
 
@@ -119,7 +119,6 @@ The vault does not replace a backup: it holds only the state of the last sync, a
 ----
 +
 Check: the command prints the number of saved files, and it is not 0.
-It looks only at archives from the last five minutes.
 +
 [source,bash]
 ----
@@ -149,21 +148,10 @@ A distillation reads them as well, so an outdated memory can end up in a concept
 /memory:distill
 ----
 +
-To work on one subject only, name it:
-+
-[source,text]
-----
-/memory:distill testing
-----
-+
-Claude then works only with memories about testing.
-The hint starts counting again after such a run too, although Claude has not read your other memories.
-If you have too many memories to read in one session, Claude is told to stop, say so, and suggest such a subject.
+To work only with memories about one subject, add it, for example `/memory:distill testing`.
+If you have too many memories to read in one session, Claude is told to stop, say so, and suggest a subject.
 
-. Answer Claude's questions.
-Contradictions come one at a time, and <<questions>> explains the choices.
-
-. Read the report at the end, see <<report>>.
+. Answer Claude's questions, see <<questions>>, and read the report at the end, see <<report>>.
 
 Check: the run got as far as the report.
 Claude then updates the time of this file, and the command finds it only if that was in the last 30 minutes.
@@ -174,64 +162,26 @@ find ~/claude-vault/Claude-Memory -maxdepth 1 -name .last-distill -mmin -30
 ----
 // expect: contains ".last-distill"
 
-== What Claude does without asking
-
-In your memories:
-
-* *It merges duplicates.*
-When several memories say the same thing, Claude keeps the best one, adds useful details from the others, and deletes the others.
-* *It shortens long memories.*
-This is meant for texts that repeat themselves or contain filler.
-Claude also sets `last-validated` to today's date, so a shortened memory looks freshly confirmed although nobody checked whether it is still true.
-
-In the vault:
-
-* *It writes and updates concepts.*
-Claude decides which memories belong to a concept and how closely.
-* *It removes weak concepts.*
-This takes two runs, see <<later>>.
-
-Pay attention to duplicates from different projects.
-Claude Code loads only the index of the project you work in.
-If `shop-api` and `shop-web` both say "Use pnpm, not npm", Claude may keep the memory in `shop-api` and delete the one in `shop-web`.
-In `shop-web`, the rule is then gone.
-Put a rule that applies everywhere into `~/.claude/CLAUDE.md`, which Claude Code loads in every project.
-
-Memories in subfolders of the memory folder, such as `memory/payments/refunds.md`, are left out.
-
 [#questions]
 == What Claude asks you
 
 === Contradictions
 
 Suppose `shop-api` says "Put related changes into one pull request", and `shop-web` says "Split every change into small pull requests".
-Claude shows you both texts and explains the conflict.
+Claude shows you both texts and explains the conflict, one contradiction at a time.
 
 It first asks whether a concept could cover both.
 Here that could be `scope-PRs-by-coherence`: a pull request contains what belongs together, whatever its size.
 If you accept, Claude writes the concept, and both memories stay as they are.
-
 If you decline, you have four choices:
 
-[cols="1,3"]
-|===
-|Choice |What Claude does
-
-|*Scope*
-|Adds to each memory when it applies.
-
-|*Delete one*
-|Deletes the outdated memory.
-
-|*Merge*
-|Combines both into one memory.
+* *Scope* adds to each memory when it applies.
+* *Delete one* deletes the outdated memory.
+* *Merge* combines both into one memory.
 As with duplicates, one of the two projects can lose its rule.
+* *Skip* leaves both as they are.
 
-|*Skip*
-|Leaves both as they are.
-|===
-
-Claude applies your choice immediately and then shows the next contradiction.
+Claude applies your choice immediately.
 If you are unsure, choose *Skip*, because the memories are still there in the next run.
 
 === Relationships between concepts
@@ -240,66 +190,32 @@ Once you have several concepts, Claude may suggest a connection between two of t
 It records one only if you agree:
 
 * *One is a special case of the other.*
-For example, "search before you create something" is a narrower form of "look before you change something".
-The narrower concept gets the other one in `specializes`, and the broader one gets the counterpart in `generalizes`.
-Projects with the broader concept then also see the narrower one in their `Knowledge` section.
+Claude records this in both files, and projects with the broader concept then also see the narrower one in their `Knowledge` section.
 * *They can pull in different directions.*
 Claude describes in one line when that happens and records it in the field `tensions` of both.
 * *They overlap.*
 When more than half of their core and related memories are the same, Claude suggests merging the two concepts.
 
-== How Claude finds a pattern
-
-Claude looks for the same approach in at least three memories from at least two projects.
-A shared word or a preference for the same tool is not enough.
-If nothing qualifies, you get no new concept, and that is a normal result.
-
-Each memory in a concept has one of three distances:
-
-[cols="1,3"]
-|===
-|Distance |Meaning
-
-|Core
-|The memory is a direct example of the pattern.
-
-|Related
-|The pattern is there, but with a variation or not as the main point.
-
-|Peripheral
-|The memory only sounds similar.
-|===
-
-The distance tells you how much a memory supports the concept.
-It does not matter for the `Knowledge` section: one peripheral memory is enough for its project to get the line.
-
 [#report]
 == Check the result
 
-The report appears only in the session, so copy it if you want to keep it.
-Go through these parts:
+The report appears only in the session, so copy it if you want to keep it, and go through these parts:
 
 . *Duplicates Merged* names each deleted memory and the one that replaced it.
 Ask yourself whether the deleted one is missing in its project.
-
 . *Entries Compressed* gives the lengths before and after, but not the old text.
-Your backup has it.
-This prints an old version without changing anything:
-+
-[source,bash]
-----
-tar -xzOf ~/claude-memory-backup-2026-12-24-0930.tar.gz .claude/projects/-home-dev-code-shop-web/memory/feedback_small-pull-requests.md
-----
-
+Your backup has it, see <<restore>>.
 . *New Concepts Created* and *Concepts Updated* name the concepts.
 Open the files and read the pattern and the members.
 If a concept says nothing useful, delete its file, and see <<later>> if its line stays in a `Knowledge` section.
+. *Lifecycle Changes* names concepts that became `questioned`.
+The next run deletes them if nothing changes.
 
-. Look for leftover lines in the indexes.
 Claude is told to delete the merged files, but not their lines in `MEMORY.md`.
-+
+Delete every line that this command finds.
+
 Check: no index points to a missing memory.
-+
+
 [source,bash]
 ----
 for index in ~/.claude/projects/*/memory/MEMORY.md; do
@@ -309,13 +225,11 @@ for index in ~/.claude/projects/*/memory/MEMORY.md; do
 done
 ----
 // expect: lines == 0
-+
-If it prints something, delete these lines from the named `MEMORY.md`.
 
-You do not have to start a sync, because the run ends with one.
-It copies the changed memories to the vault and updates the `Knowledge` sections.
+The run ends with a sync, which copies the changed memories to the vault and updates the `Knowledge` sections.
 
 Check: every project that is named in a new concept has the line.
+Replace `look-before-you-change` with the name of your concept.
 
 [source,bash]
 ----
@@ -323,12 +237,16 @@ grep -l 'look-before-you-change' ~/.claude/projects/*/memory/MEMORY.md
 ----
 // expect: lines >= 1
 
+[#restore]
 == Get a memory back
 
-. Find the path of the memory in your backup:
+Replace the name of the archive and the path of the memory in these commands with yours.
+
+. List your archives, and find the path of the memory in one of them:
 +
 [source,bash]
 ----
+ls ~/claude-memory-backup-*
 tar -tzf ~/claude-memory-backup-2026-12-24-0930.tar.gz | grep small-pull-requests
 ----
 
@@ -344,6 +262,17 @@ The `m` gives the file the current time.
 Without it, the file keeps its old date, and the next sync does not copy it to the vault.
 
 . If its line in `MEMORY.md` is gone, add it again, so that Claude can find the memory.
+Put it above the `## Knowledge` section, because the sync removes everything else below that heading.
+
+If the memory was deleted as a duplicate, the next run can merge it again.
+
+Without the path at the end, the `tar -xzmf` command brings back all memory folders and replaces every newer version in them.
+Concepts come back from their own archive, which also replaces newer versions:
+
+[source,bash]
+----
+tar -xzf ~/claude-concepts-backup-2026-12-24-0930.tar.gz -C ~/claude-vault
+----
 
 [#later]
 == Later runs
@@ -353,19 +282,18 @@ A later run also looks at the concepts you already have:
 * *New memories join.*
 When a memory fits an existing concept, Claude adds it there and does not create a second concept.
 Memories that were deleted as duplicates are removed from the list.
-* *The history grows.*
-Each update adds a line under "Evolution", for example `2027-02-10: Lost 1 members: shop-web/feedback_check-design-tokens.md. Now 2 members.`
+Every update adds a line to the section "Evolution" in the file.
 * *Merged concepts stay as files.*
 If you agree to a merge, Claude writes a new concept and gives the old ones the status `merged`.
 * *Weak concepts disappear.*
-A concept needs at least two memories from two projects to stay.
-This is less than the three memories it takes to find a pattern, so a concept can lose one and remain.
-Below the minimum, the concept becomes `questioned`.
-If that has not changed by the next run, Claude deletes the file without asking.
+To stay, a concept needs two memories from two projects, one memory less than a new pattern.
+Below that, it becomes `questioned`, and if nothing changes, the next run deletes the file without asking.
 
-The sync writes no `Knowledge` lines for concepts that are `merged`, `questioned`, or deleted.
-One case needs your help, though.
-When a project has no other active concept and no insight, the sync does not touch its `Knowledge` section at all, and the old line stays.
-Delete the section from its `MEMORY.md` by hand.
+The sync leaves out concepts that are `merged`, `questioned`, or deleted, with two exceptions:
+
+* A `merged` or `questioned` concept still appears in the projects of a broader concept that names it in the field `generalizes`.
+Remove the name there.
+* When a project has no other active concept and no xref:use/insight.adoc[insight], the sync does not touch its `Knowledge` section, and the old line stays.
+Delete the section by hand.
 
 xref:adapt/knowledge-surfacing.adoc[Tune what Claude sees] shows how to influence which concepts Claude uses.
