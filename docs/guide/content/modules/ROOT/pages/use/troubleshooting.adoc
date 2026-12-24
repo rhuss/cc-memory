@@ -152,15 +152,7 @@ If it has a typing error, correct it there and do not create the wrong folder.
 Claude Code does not replace variables in the `env` block of `settings.json`.
 Write `~/notes` or the full path.
 
-xref:use/install.adoc#vault[Choose the vault folder] shows how to create the folder or the link.
-
-Check: after `/memory:sync` in a new session, the last line has the current time and no error.
-
-[source,bash]
-----
-tail -n 1 ~/.claude/logs/memory-sync-$(date +%F).log
-----
-// expect: contains "Sync complete: all phases ok"
+xref:use/install.adoc#vault[Choose the vault folder] shows how to create the folder or the link, and how to check it.
 
 == ERROR: settings.json not found, or not readable as JSON
 
@@ -173,13 +165,7 @@ xref:use/install.adoc#if-the-registration-fails[If the registration fails] has t
 Do not copy `settings.json.before-cc-memory` over your settings.
 It is the state before the hook was last changed, so you would lose all later settings.
 
-Check: after `/memory:sync`, the hook is registered.
-
-[source,bash]
-----
-jq '.hooks.SessionEnd' ~/.claude/settings.json
-----
-// expect: contains "sync-memory-to-obsidian.py"
+xref:use/install.adoc#check-the-result[Check the result] shows how to see whether the hook is registered.
 
 == `make check-hook` warns "Script not found"
 
