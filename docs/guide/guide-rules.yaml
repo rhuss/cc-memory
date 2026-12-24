@@ -1,3 +1,7 @@
 # Per-page content rules, checked by `make check` (tools/guide/check.py).
 # Page tasks add rules for their page before writing it, so the check fails first.
-rules: []
+rules:
+  - glob: "content/modules/ROOT/pages/overview/how-it-works.adoc"
+    require:
+      - 'MEMORY\.md'
+      - 'SessionEnd'

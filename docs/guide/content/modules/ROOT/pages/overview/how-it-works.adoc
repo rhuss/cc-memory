@@ -1,6 +1,154 @@
 = How cc-memory works
-:guide-no-sources:
 
-// STUB
+// Sources:
+// url:https://code.claude.com/docs/en/memory
+// url:https://code.claude.com/docs/en/hooks
+// cc-memory:README.md:87-93,178-196
+// cc-memory:memory/scripts/register-hook.sh:2-8,15-22
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:1-18,27-46,176-211,237-245,282-306,313-388,395-431
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:438-559,566-603,610-641,648-659,666-770,777-899
+// cc-memory:memory/scripts/sync-memory-to-obsidian.py:906-935,954-1049,1073-1127,1211-1258,1301-1326
+// cc-memory:memory/skills/sync/SKILL.md:13-19,44-59,65-84
+// cc-memory:memory/skills/lint/SKILL.md:14-43,70-75
+// cc-memory:memory/skills/triage/SKILL.md:14-16,44-60,109-127,156-162
+// cc-memory:memory/skills/distill/SKILL.md:17-19,61-76,87-120,150-164,176-194
+// cc-memory:memory/skills/insight/SKILL.md:15-19,44-54,83-93
 
-This page is not written yet.
+Claude Code already takes notes about your projects, but each project keeps its notes to itself.
+cc-memory collects these notes in one place, marks the ones that may be out of date, and brings lessons from several projects back into your sessions.
+
+== What Claude Code does on its own
+
+Claude Code has a built-in feature called auto memory.
+While you work, Claude decides what could be useful in a later session and writes it down.
+Each note is a small Markdown file, and this guide calls one such file a *memory*.
+
+There are four types:
+
+* `user`: your role, your experience, and how you like to work
+* `feedback`: corrections you gave Claude, and approaches you confirmed
+* `project`: ongoing work, deadlines, and decisions
+* `reference`: where to find information outside the project
+
+The memories of a project are in `~/.claude/projects/<project>/memory/`.
+This folder belongs to the git repository, so all subdirectories and worktrees of a repository share it.
+
+Next to the memories is a file named `MEMORY.md`, an index with one line per memory.
+At the start of a session Claude Code loads the first 200 lines or 25KB of this index, whichever comes first.
+It does not load the memories themselves.
+Claude opens one of them when it needs the information.
+
+Suppose you work on two projects, `shop-api` and `shop-web`.
+What Claude noted in one of them is not in the index of the other, so a session there starts without it.
+
+== How cc-memory connects to Claude Code
+
+cc-memory does not replace auto memory.
+It works on the files that auto memory produces.
+There are three connections to Claude Code:
+
+* The `SessionEnd` hook: an entry in `~/.claude/settings.json` that makes Claude Code start a script when a session ends.
+One run of this script is a *sync*.
+* The commands: `/memory:sync`, `/memory:triage`, `/memory:lint`, `/memory:distill`, and `/memory:insight`, which you type in a session.
+* `MEMORY.md`: cc-memory adds a section named `Knowledge` to the index that Claude Code loads anyway.
+
+The results are kept in the *vault*, an ordinary folder that is `~/claude-vault` unless you choose another one.
+cc-memory writes only to the subfolder `Claude-Memory` there.
+This subfolder holds copies of your memories, in one folder per project that is named after the repository, and an index of all of them.
+You can read the vault with any editor, and Obsidian is optional.
+
+Two kinds of notes exist only in the vault:
+
+* A *concept* is a pattern that memories from several projects share.
+For example, "read the latest migration first" in `shop-api` and "look up the design tokens first" in `shop-web` both say: look before you change something.
+* An *insight* is a finding from one session that is useful beyond the projects it came from.
+
+== What happens at the end of a session
+
+The hook runs when you leave Claude Code, and also when you run `/clear` or switch to another session with `/resume`.
+The sync goes through the memories of all your projects, not only the one you just worked in.
+It takes these steps, in this order:
+
+. *Count usage.*
+In every project with a memory that is new or changed since the last sync, each memory gets a higher counter and today's date as its last use.
+Memories already marked as questioned are left out.
+. *Tag the kind of work.*
+If the script can tell what kind of work you did, such as debugging or writing, it adds that word to the same memories.
+Otherwise it skips this step.
+. *Question old memories.*
+A memory that was neither confirmed nor used for a long time gets the status `questioned`.
+. *Question quiet projects.*
+If no memory of a project has changed for a long time, all its memories get this status.
+. *Copy to the vault.*
+New and changed memories are copied, and the index of the vault is written again.
+Without any change, this step does nothing.
+. *Suggest a distillation.*
+When 20 or more memories are new or changed since the last `/memory:distill`, the script leaves a hint in `~/.claude/MEMORY.md`.
+. *Refresh the Knowledge sections.*
+The script writes the current concepts and insights into the `MEMORY.md` of the projects they belong to.
+
+The first four steps change your memories in place, but only their front matter, the block of fields at the top of the file.
+They come before the copying, so the copy in the vault already shows a new status.
+xref:overview/memory-lifecycle.adoc[The life cycle of a memory] explains when a memory is questioned and what you do then.
+
+A step that fails does not stop the others.
+The script writes the error to its log in `~/.claude/logs/` and continues with the next step.
+If the vault folder is missing or another sync is still running, the sync ends before the first step.
+
+== Who does what
+
+The work is divided by whether it needs judgment.
+Comparing dates, counting, and copying need none, so the sync script does them.
+It is a Python program that runs outside Claude and only reads and writes files on your machine.
+This is why it can run after every session without asking you anything.
+
+Whether two memories contradict each other is a question of meaning.
+For such questions there are the commands, where Claude reads your memories and judges them.
+They run in a session, when you call them:
+
+[cols="1,3"]
+|===
+|Command |What Claude does
+
+|`/memory:triage`
+|Goes through the questioned memories, confirms feedback that is merely old by fixed rules, and asks you whether to keep or delete the rest.
+
+|`/memory:lint`
+|Reports contradictions, isolated memories, and missing topics, and changes nothing unless you agree.
+
+|`/memory:distill`
+|Merges duplicates, shortens wordy memories, asks you about contradictions, and writes concepts.
+
+|`/memory:insight`
+|Writes an insight from the current session, if the finding is general enough.
+
+|`/memory:sync`
+|Checks that the hook is in place and starts the sync script, for when you do not want to wait for the end of the session.
+|===
+
+The script never creates a concept or an insight.
+Until `/memory:distill` or `/memory:insight` has written one, you get the vault and the questioned memories, but no Knowledge section.
+
+== What Claude sees in the next session
+
+Each concept or insight takes one line in the `Knowledge` section.
+This is the end of `MEMORY.md` in `shop-api` after a sync, with one concept in the vault:
+
+[source,markdown]
+----
+## Knowledge
+
+- [look-before-you-change](/home/dev/claude-vault/Claude-Memory/concepts/look-before-you-change.md) - Read the current state before you change it
+----
+
+The line gives Claude the name, the path, and a short description.
+Claude can open the file behind it when the current task fits.
+
+The line appears only in projects that contributed.
+For a concept, these are the projects of its member memories, and for an insight the projects named in its front matter.
+In this example `shop-web` gets the same line, while `infra-scripts` gets none, because none of its memories belongs to the concept.
+A project that contributed to a broad concept also gets the narrower concepts below it.
+
+The section is at the end of `MEMORY.md`, and Claude Code cuts off a long file at the limit named above.
+Keep the index short, or Claude does not see these lines.
+xref:adapt/knowledge-surfacing.adoc[Tune what Claude sees] shows how to influence them.
