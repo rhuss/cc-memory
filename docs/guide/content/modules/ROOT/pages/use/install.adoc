@@ -2,7 +2,7 @@
 
 // Sources:
 // cc-memory:README.md:136-166
-// cc-memory:CLAUDE.md:15-26,50-88
+// cc-memory:CLAUDE.md:15-26,40-48,50-88
 // cc-memory:Makefile:3-4,10-24
 // cc-memory:memory/skills/sync/SKILL.md:17-63,65-72,79-84
 // cc-memory:memory/scripts/register-hook.sh:2-8,12-34
@@ -277,6 +277,9 @@ Open link:{cc-memory-blob}/CLAUDE.md[CLAUDE.md of cc-memory], switch to the raw 
 
 |Memory Lifecycle Awareness
 |Verifies a `questioned` memory before using it, deletes memories that are no longer valid, and writes `last-validated` into new and updated memories.
+
+|Knowledge Surfacing
+|Opens a concept from the `Knowledge` section when the task fits, and always when one of its trigger words does.
 
 |Cross-Project Insights
 |Looks for earlier insights when a task spans several projects, and offers to save new ones.
