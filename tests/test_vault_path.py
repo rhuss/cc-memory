@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -61,6 +62,49 @@ def test_force_copies_unchanged_memories_again(tmp_path, args, env):
     assert not copy.exists(), "an unchanged memory is not copied again"
     assert run(tmp_path, *args, **env).returncode == 0
     assert copy.exists()
+
+
+@pytest.fixture()
+def synced_vault(tmp_path):
+    """A vault after the first sync, with the copies of two memories."""
+    (tmp_path / "claude-vault").mkdir()
+    memories = tmp_path / ".claude" / "projects" / "-tmp-demo" / "memory"
+    memories.mkdir(parents=True)
+    for name in ("one", "two"):
+        (memories / f"{name}.md").write_text(f"---\nname: {name}\ndescription: About {name}\ntype: feedback\n---\nBody\n")
+    assert run(tmp_path).returncode == 0
+    return tmp_path / "claude-vault" / "Claude-Memory"
+
+
+def test_index_forgets_a_deleted_copy_although_no_memory_changed(tmp_path, synced_vault):
+    index = synced_vault / "MOC-Claude-Memory.md"
+    assert "[[one]]" in index.read_text()
+    next(synced_vault.rglob("one.md")).unlink()
+    assert run(tmp_path).returncode == 0
+    assert "[[one]]" not in index.read_text()
+    assert "[[two]]" in index.read_text()
+
+
+def test_index_lists_a_new_concept_although_no_memory_changed(tmp_path, synced_vault):
+    (synced_vault / "concepts").mkdir()
+    (synced_vault / "concepts" / "look-first.md").write_text("---\nname: look-first\ndescription: Look first\n---\nBody\n")
+    assert run(tmp_path).returncode == 0
+    assert "## Concepts" in (synced_vault / "MOC-Claude-Memory.md").read_text()
+
+
+def test_deleted_index_comes_back_although_no_memory_changed(tmp_path, synced_vault):
+    index = synced_vault / "MOC-Claude-Memory.md"
+    index.unlink()
+    assert run(tmp_path).returncode == 0
+    assert "[[one]]" in index.read_text()
+
+
+def test_unchanged_index_is_not_written_again(tmp_path, synced_vault):
+    index = synced_vault / "MOC-Claude-Memory.md"
+    older = re.sub(r"(?m)^synced: .*$", "synced: 2020-01-01", index.read_text())
+    index.write_text(older)
+    assert run(tmp_path).returncode == 0
+    assert index.read_text() == older, "a new date alone is no reason to touch the vault"
 
 
 def test_eval_reads_the_same_vault(tmp_path):

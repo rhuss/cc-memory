@@ -520,16 +520,20 @@ def main() -> int:
                     if sync_file(f, OUTPUT_DIR, proj_name, vault_titles, subdir=subdir):
                         synced += 1
                 logger.info("Synced %d files", synced)
-                if synced > 0:
-                    try:
-                        generate_moc(OUTPUT_DIR)
-                    except Exception as exc:
-                        logger.error("MOC generation failed: %s", exc)
                 LAST_SYNC_FILE.touch()
             phase_results["sync"] = "ok"
         except Exception as exc:
             logger.error("Phase sync failed: %s", exc)
             phase_results["sync"] = f"FAILED: {exc}"
+
+        # Phase 6: Vault index, also when no memory changed: concepts, insights,
+        # and copies deleted by hand change the vault without a copy
+        try:
+            generate_moc(OUTPUT_DIR)
+            phase_results["index"] = "ok"
+        except Exception as exc:
+            logger.error("Phase index failed: %s", exc)
+            phase_results["index"] = f"FAILED: {exc}"
 
         # Phase 7: Distillation check
         try:
@@ -896,7 +900,17 @@ def generate_moc(output_dir: Path) -> None:
             lines.extend(entries)
             lines.append("")
 
-    moc_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    content = "\n".join(lines) + "\n"
+    if moc_file.exists():
+        # A new date alone is no reason to touch the vault
+        existing = moc_file.read_text(encoding="utf-8", errors="replace")
+        if _without_sync_date(existing) == _without_sync_date(content):
+            return
+    moc_file.write_text(content, encoding="utf-8")
+
+
+def _without_sync_date(text: str) -> str:
+    return re.sub(r"^synced: .*$", "", text, count=1, flags=re.MULTILINE)
 
 
 # ---------------------------------------------------------------------------
